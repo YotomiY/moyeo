@@ -80,15 +80,13 @@ final class ParcoursTests: XCTestCase {
     /// Mode sombre, pendant une journée de cours.
     func testSombre() {
         app.terminate()
-        // Fuseau où il est environ 9 h 30 : le cours d'anglais de la démo est en cours.
+        // Fuseau où il est 9 h passées : le cours d'anglais de la démo est en cours.
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
-        let c = utc.dateComponents([.hour, .minute], from: Date())
-        var decalage = 9 * 60 + 30 - (c.hour! * 60 + c.minute!)
-        if decalage < -11 * 60 { decalage += 24 * 60 }
-        // POSIX compte à l'envers : « X-5 » est en avance de 5 h.
-        let absolu = abs(decalage)
-        app.launchEnvironment["TZ"] = "X\(decalage < 0 ? "+" : "-")\(absolu / 60):\(String(format: "%02d", absolu % 60))"
+        var decalage = 9 - utc.component(.hour, from: Date())
+        if decalage < -12 { decalage += 24 }
+        // Ces noms comptent à l'envers : « Etc/GMT-5 » est en avance de 5 h.
+        app.launchEnvironment["TZ"] = decalage == 0 ? "UTC" : "Etc/GMT\(decalage < 0 ? "+" : "-")\(abs(decalage))"
         app.launchArguments += ["-theme", "sombre"]
         app.launch()
         ouvrirDemo()
