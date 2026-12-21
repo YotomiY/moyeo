@@ -35,6 +35,7 @@ final class Magasin {
     @ObservationIgnored private var minuteur: Task<Void, Never>?
     @ObservationIgnored private var dernierRafraichissement = Date.distantPast
     @ObservationIgnored private var demandeAmis = 0
+    @ObservationIgnored private var finDevoirs: String?
 
     var connecte: Bool { phase == .application && !demo }
     var api: ClientAPI? { Stockage.serveur.map { ClientAPI(serveur: $0) } }
@@ -167,6 +168,7 @@ final class Magasin {
         periodeChoisie = ""
         periodes = listePeriodes?.periodes ?? []
         devoirs = listeDevoirs
+        finDevoirs = Jour.ajouter(base, 14)
         prefs = etat.prefs
         faits = etat.devoirs_faits
         // Premier passage sur cet iPhone : les notes déjà là comptent comme vues.
@@ -187,6 +189,7 @@ final class Magasin {
         periode = cache.periode
         notes = cache.notes
         devoirs = cache.devoirs
+        finDevoirs = cache.finDevoirs
         cours = cache.cours
         prefs = cache.prefs
         faits = cache.faits
@@ -202,8 +205,8 @@ final class Magasin {
         guard !demo, periodeChoisie.isEmpty else { return }
         Stockage.ecrire(
             Cache(
-                eleve: eleve, periode: periode, notes: notes, devoirs: devoirs, cours: cours, prefs: prefs,
-                faits: faits))
+                eleve: eleve, periode: periode, notes: notes, devoirs: devoirs, finDevoirs: finDevoirs,
+                cours: cours, prefs: prefs, faits: faits))
     }
 
     func rafraichir(manuel: Bool = false) async {
@@ -219,6 +222,7 @@ final class Magasin {
             notes = reponse.notes
             periode = reponse.periode
             devoirs = listeDevoirs
+            finDevoirs = Jour.ajouter(base, 14)
             liaison = .aJour
             dernierRafraichissement = Date()
             joursCharges = []

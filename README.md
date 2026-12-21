@@ -28,6 +28,11 @@ python app.py                                  # http://127.0.0.1:8765
 Options utiles : `--host 0.0.0.0` (accès depuis le téléphone sur le même Wi-Fi),
 `--https` (certificat auto-signé, requis pour installer le PWA sur iPhone).
 
+## Application iOS
+
+Une application native SwiftUI se trouve dans `ios/`. Elle se connecte à ce
+serveur : voir [ios/README.md](ios/README.md).
+
 ## Tests
 
 ```bash
@@ -70,6 +75,7 @@ base SQLite, `secret.key`, `admin.key`, `vapid.pem`, certificats.
 ```
 app.py              point d'entrée uvicorn
 moyeo/              backend FastAPI (api, store, pronote, veille, push, ...)
+ios/                application iOS native (SwiftUI)
 web/                PWA sans dépendance (modules ES, styles.css, sw.js)
 tests/              pytest + node --test
 deploy/             install-pi.sh, moyeo.service, sauvegarde.sh

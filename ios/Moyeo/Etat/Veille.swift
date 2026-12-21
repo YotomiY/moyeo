@@ -27,14 +27,18 @@ enum Veille {
 
         let notesConnues = Set(cache.notes.map(signature))
         let devoirsConnus = Set(cache.devoirs.map(\.cle))
-        // La fenêtre de 14 jours avance : un devoir lointain qui y entre n'est
-        // signalé que s'il est nouveau pour l'élève, donc une seule fois.
+        // La fenêtre de 14 jours avance : un devoir au-delà de la précédente
+        // n'est pas forcément nouveau, on ne l'annonce pas.
+        let finConnue = cache.finDevoirs ?? base
         let nouvelles = reponse.notes.filter { $0.note != nil && !notesConnues.contains(signature($0)) }
-        let ajoutes = devoirs.filter { !devoirsConnus.contains($0.cle) && !(cache.faits[$0.cle] ?? $0.fait) }
+        let ajoutes = devoirs.filter {
+            $0.date <= finConnue && !devoirsConnus.contains($0.cle) && !(cache.faits[$0.cle] ?? $0.fait)
+        }
 
         cache.notes = reponse.notes
         cache.periode = reponse.periode
         cache.devoirs = devoirs
+        cache.finDevoirs = Jour.ajouter(base, 14)
         // La déconnexion a pu effacer le cache pendant l'appel : ne pas le recréer.
         guard Stockage.lireCache()?.eleve == cache.eleve else { return }
         Stockage.ecrire(cache)

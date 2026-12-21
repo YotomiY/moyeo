@@ -7,6 +7,8 @@ struct Cache: Codable {
     var periode: Periode?
     var notes: [Note]
     var devoirs: [Devoir]
+    /// Dernier jour couvert par `devoirs`.
+    var finDevoirs: String?
     var cours: [Cours]
     var prefs: Prefs
     var faits: [String: Bool]

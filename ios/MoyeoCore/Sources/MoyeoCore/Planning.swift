@@ -119,6 +119,12 @@ public func construireJournee(_ cours: [Cours], jour: String) -> JourneePlanning
 public struct Creneau: Hashable, Sendable {
     public var debut: Int
     public var fin: Int
+
+    public init(debut: Int, fin: Int) {
+        self.debut = debut
+        self.fin = fin
+    }
+
     public var texte: String { "\(hhmm(debut)) – \(hhmm(fin))" }
 }
 
