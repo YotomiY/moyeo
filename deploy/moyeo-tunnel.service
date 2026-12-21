@@ -1,0 +1,23 @@
+[Unit]
+Description=Moyeo derrière un tunnel (HTTP sur la boucle locale)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=moyeo
+Group=moyeo
+WorkingDirectory=/opt/moyeo
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/moyeo/.venv/bin/python /opt/moyeo/app.py --host 127.0.0.1 --port 8765
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/moyeo/data
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

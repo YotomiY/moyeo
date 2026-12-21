@@ -1,0 +1,25 @@
+[Unit]
+Description=Moyeo, consultation PRONOTE locale
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=moyeo
+Group=moyeo
+WorkingDirectory=/opt/moyeo
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/moyeo/.venv/bin/python /opt/moyeo/app.py --host 0.0.0.0 --https --port 8765
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/moyeo/data
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

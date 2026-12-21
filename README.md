@@ -1,0 +1,82 @@
+# Moyeo
+
+Tableau de bord PRONOTE auto-hébergé : notes, devoirs, emploi du temps, absences,
+partage d'emploi du temps entre amis, notifications push. Une seule instance peut
+servir plusieurs élèves, chacun avec ses propres données.
+
+## Ce que fait l'application
+
+- **Notes** : moyennes par matière, moyenne générale, écart à la classe, objectif,
+  historique par période, export CSV.
+- **Devoirs** : liste jour par jour, contrôles repérés, cases « fait ».
+- **Emploi du temps** : vue jour et vue semaine, navigation par date, ICS.
+- **Absences** : absences, retards et punitions de la période courante.
+- **Partage** : un code à 6 chiffres donne accès à l'emploi du temps (et aux
+  moyennes si l'élève l'autorise). Les amis ajoutés apparaissent dans le planning.
+- **Notifications** : Web Push (VAPID) sur iPhone/Android, veille de fond toutes
+  les 15 minutes pour les nouvelles notes et les nouveaux devoirs.
+- **Administration** : liste des comptes, dernière erreur de veille, suppression.
+
+## Démarrage local
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt      # ou : pip install -e ".[dev]"
+python app.py                                  # http://127.0.0.1:8765
+```
+
+Options utiles : `--host 0.0.0.0` (accès depuis le téléphone sur le même Wi-Fi),
+`--https` (certificat auto-signé, requis pour installer le PWA sur iPhone).
+
+## Tests
+
+```bash
+pytest -q                       # 106 tests backend
+node --test tests/*.test.mjs    # 18 tests frontend
+ruff check .
+```
+
+## Déploiement sur Raspberry Pi
+
+```bash
+sudo bash deploy/install-pi.sh            # première installation
+sudo bash deploy/install-pi.sh --update   # mise à jour, données conservées
+bash deploy/sauvegarde.sh                 # sauvegarde SQLite cohérente
+```
+
+Le service systemd tourne sous l'utilisateur `moyeo`, avec `ProtectSystem=strict`
+et `ReadWritePaths=/opt/moyeo/data`. Les données vivent dans `/opt/moyeo/data` :
+base SQLite, `secret.key`, `admin.key`, `vapid.pem`, certificats.
+
+## Configuration
+
+| Variable | Effet |
+| --- | --- |
+| `MOYEO_VAPID_SUJET` | Contact VAPID (`mailto:` ou URL). Remplace `mailto:moyeo@example.com`. |
+| `MOYEO_NOTES_VUES_JOURS` | Rétention des signatures de notes déjà vues (défaut 400 jours). |
+
+## Sécurité
+
+- Sessions en cookie `HttpOnly`, `SameSite=Strict`, `Secure` derrière HTTPS.
+- Mots de passe PRONOTE chiffrés au repos (`secret.key`).
+- Limitation par IP sur la connexion, les codes de partage et la recherche
+  Parcoursup ; plafond mémoire sur les compteurs.
+- En-têtes CSP, `X-Frame-Options`, `Permissions-Policy`, HSTS en HTTPS.
+- Les jetons de partage sont stockés hachés ; seul le code à 6 chiffres est
+  conservé en clair pour l'affichage.
+
+## Structure
+
+```
+app.py              point d'entrée uvicorn
+moyeo/              backend FastAPI (api, store, pronote, veille, push, ...)
+web/                PWA sans dépendance (modules ES, styles.css, sw.js)
+tests/              pytest + node --test
+deploy/             install-pi.sh, moyeo.service, sauvegarde.sh
+tools/              génération des icônes
+```
+
+## Licence
+
+Usage personnel. PRONOTE est un produit Index Éducation ; ce projet n'y est pas
+affilié.

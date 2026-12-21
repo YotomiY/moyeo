@@ -1,0 +1,194 @@
+Moyeo
+========
+
+Ton PRONOTE, en local, sans publicité.
+
+1. Installation
+---------------
+    python -m pip install -r requirements.txt
+
+2. Lancer sur l'ordinateur
+--------------------------
+    python app.py
+
+Puis ouvrir http://127.0.0.1:8765
+
+3. Utiliser sur le téléphone
+----------------------------
+Le service worker, l'installation sur l'écran d'accueil et les notifications
+demandent HTTPS (ou http sur localhost). Sur le réseau local :
+
+    python app.py --host 0.0.0.0 --https
+
+Puis, sur le téléphone connecté au même Wi-Fi, ouvrir
+https://ADRESSE-IP-DU-PC:8765
+
+iPhone : bouton Partager dans Safari, puis « Sur l'écran d'accueil ».
+Une fois installée, l'application s'ouvre en plein écran et les notifications
+peuvent être activées depuis le menu « ... ».
+
+4. Raspberry Pi
+---------------
+Raspberry Pi OS Lite (Bookworm), carte microSD 8 Go ou plus, Ethernet ou Wi-Fi.
+
+    git clone <ton-depot> moyeo        # ou copie le dossier
+    cd moyeo
+    sudo bash deploy/install-pi.sh
+
+Le script installe Python, crée l'utilisateur système « moyeo », copie
+l'application dans /opt/moyeo, crée un venv, installe les dépendances et
+active le service systemd « moyeo » qui démarre au boot.
+
+    systemctl status moyeo        # état
+    journalctl -u moyeo -f        # journaux
+    sudo systemctl restart moyeo  # redémarrer
+
+Le service écoute sur 0.0.0.0:8765 en HTTPS avec un certificat auto-signé
+généré dans /opt/moyeo/data. Ouvre https://IP-DU-PI:8765 sur le téléphone.
+
+Données persistantes : /opt/moyeo/data (SQLite, clés VAPID, certificat,
+clé de chiffrement). Sauvegarde ce dossier, il contient tout l'état.
+
+5. Notifications
+----------------
+Trois canaux, tous optionnels :
+
+  a. Toast dans l'application, à chaque rafraîchissement (15 min).
+  b. Notification locale via le service worker, quand l'application est ouverte.
+  c. Web Push (VAPID) : le serveur prévient l'iPhone même application fermée.
+
+Le canal (c) est celui qui envoie une notification à chaque nouvelle note.
+Il fonctionne ainsi :
+
+  - le serveur garde un client PRONOTE par compte enregistré ;
+  - toutes les 15 minutes (VEILLE_INTERVALLE), il relit les notes ;
+  - chaque note est identifiée par une signature (matière, date, note, coef, id) ;
+  - les signatures déjà vues sont stockées dans data/moyeo.sqlite3 ;
+  - toute signature inconnue déclenche un push « Nouvelle note ».
+
+Pour activer : installer l'application sur l'écran d'accueil, puis
+menu « ... » > Notifications. Le bouton « Tester les notifications » envoie un
+push de contrôle.
+
+Identifiants PRONOTE : la veille de fond doit pouvoir se reconnecter après un
+redémarrage, donc le mot de passe est conservé chiffré (Fernet) dans SQLite avec
+la clé data/secret.key (chmod 600). Supprime data/secret.key et la ligne
+correspondante dans la table comptes pour l'effacer.
+
+6. Tests
+--------
+    python -m pytest -q
+    node --test tests/grades.test.mjs tests/priorite.test.mjs
+
+7. Organisation
+---------------
+    app.py              point d'entrée (--host, --port, --https)
+    moyeo/           API FastAPI, sessions PRONOTE, stockage, push, veille
+    web/                interface (HTML, CSS, modules ES, service worker)
+    deploy/             service systemd et script d'installation Raspberry Pi
+    tests/              tests Python et JavaScript
+    tools/make_icons.py régénère les icônes du PWA
+
+8. Raspberry Pi 3B
+------------------
+Le Pi 3B est un ARMv7 32 bits avec 1 Go de RAM. Utilise Raspberry Pi OS
+Bookworm 32 bits (armhf), puis :
+
+    sudo bash deploy/install-pi.sh
+
+Le script agrandit le swap à 1 Go (nécessaire pour compiler les dépendances),
+installe `requirements-pi.txt` (uvicorn sans uvloop/httptools, qui n'ont pas
+toujours de roue binaire armv7), crée l'utilisateur système « moyeo »,
+copie l'application dans /opt/moyeo et active le service systemd, plafonné
+à 512 Mo de mémoire.
+
+    systemctl status moyeo
+    journalctl -u moyeo -f
+    sudo systemctl restart moyeo
+
+Sur le même Wi-Fi : https://IP-DU-PI:8765 (certificat auto-signé, à accepter
+une fois).
+
+9. Accès depuis l'extérieur
+---------------------------
+Deux options, aucune n'exige d'ouvrir un port sur la box.
+
+a. Cloudflare Tunnel (recommandé : HTTPS réel, URL stable avec un domaine)
+
+    sudo bash deploy/cloudflared-setup.sh
+
+Le script installe cloudflared, bascule Moyeo en écoute sur 127.0.0.1:8765
+(service `moyeo-tunnel.service`) et affiche les deux modes : tunnel rapide
+sans compte, ou tunnel nommé avec ton domaine. Pour un lancement automatique :
+
+    cloudflared service install
+    sudo systemctl enable --now cloudflared
+
+b. Tailscale (privé, réservé à tes appareils)
+
+    curl -fsSL https://tailscale.com/install.sh | sh
+    sudo tailscale up
+
+Puis ouvre https://NOM-DU-PI.tailXXXX.ts.net:8765 depuis le téléphone, après
+avoir installé Tailscale et rejoint le même tailnet. Dans ce cas, garde le
+service `moyeo.service` d'origine (écoute sur 0.0.0.0).
+
+Sécurité : l'application expose une page de connexion sur Internet. Les
+tentatives de connexion sont limitées à 10 par adresse IP et par 5 minutes,
+les liens de partage expirent et se révoquent, et le cookie de session est
+`httponly` + `samesite=strict` (+ `secure` en HTTPS). Derrière cloudflared,
+garde les entêtes proxy activés (défaut) pour que la limite utilise la vraie
+adresse de l'ami et non 127.0.0.1 pour tout le monde. Change le mot de passe
+PRONOTE si tu penses qu'il a fuité, et garde `data/secret.key` hors de toute
+sauvegarde publique.
+
+
+10. Plusieurs élèves sur la même instance
+-----------------------------------------
+Une seule instance peut servir plusieurs comptes PRONOTE. Chaque ami ouvre
+l'URL, saisit sa propre adresse PRONOTE, son identifiant et son mot de passe.
+Ses préférences, devoirs cochés, liens de partage, amis et notifications sont
+séparés des autres : il ne voit que ses données.
+
+Ce que l'hébergeur doit savoir :
+
+  - les mots de passe PRONOTE sont conservés chiffrés (Fernet) dans SQLite avec
+    data/secret.key ; celui qui contrôle le serveur peut les déchiffrer ;
+  - préviens tes amis et recueille leur accord avant d'héberger leur compte ;
+  - le menu « ... » > « Supprimer mes données » efface le compte, ses partages,
+    ses amis et ses abonnements push ;
+  - vérifie que les conditions d'utilisation de PRONOTE autorisent ce relais.
+
+Migration : au premier démarrage, les tables existantes reçoivent une colonne
+`compte` et les données déjà présentes sont rattachées au premier compte
+enregistré. Sauvegarde data/ avant de lancer cette version.
+
+Dimensionnement : garde un seul worker uvicorn (les sessions et la veille sont
+en mémoire), et compte un client PRONOTE en mémoire par compte suivi. Au-delà
+de quelques amis actifs, un VPS est plus confortable qu'un Pi 3B plafonné à
+512 Mo.
+
+URL stable : pour que les liens de partage restent valides, utilise un tunnel
+Cloudflare nommé (section 9b), pas le tunnel rapide dont l'URL change à chaque
+redémarrage.
+
+11. Partage par code à 6 chiffres
+---------------------------------
+L'onglet Partage ne distribue plus d'URL : il génère un code à 6 chiffres.
+Un ami saisit ce code dans son propre onglet Partage, et son serveur lit
+directement le partage sur la même instance, sans requête réseau et sans
+échanger d'identifiants PRONOTE.
+
+  - « Créer un code » choisit une durée (1 à 60 jours) et, en option, le
+    partage des moyennes par matière ;
+  - « Révoquer » invalide le code immédiatement et libère les 6 chiffres ;
+  - un code expiré ou révoqué répond 404 ;
+  - l'ancien format d'URL (/partage.html?t=...) reste accepté pour les liens
+    déjà distribués, et /partage.html?c=CODE affiche un partage par code ;
+  - les partages actifs créés avant cette version reçoivent un code au premier
+    démarrage.
+
+Un code à 6 chiffres reste devinable (un million de combinaisons). Les
+tentatives sont limitées à 60 requêtes par minute et par code, et la durée
+courte limite l'exposition. Pour un partage large, préfère une durée de 1 jour.
+
