@@ -4,9 +4,27 @@ Application native en SwiftUI (iOS 17 et plus, iPhone et iPad). Elle utilise
 l'API `/api/v1` du serveur Moyeo existant : il doit tourner et être joignable
 depuis l'iPhone. Le serveur n'a pas besoin d'être modifié.
 
-## Installer sur ton iPhone
+## Installer depuis Windows, sans Mac
 
-Il faut un Mac avec Xcode 16 ou plus récent.
+GitHub compile l'application à chaque modification de `ios/`.
+
+1. Sur GitHub : onglet *Actions* → *iOS* → dernière exécution → *Artifacts* →
+   `Moyeo-ipa`. Décompresse le fichier pour obtenir `Moyeo.ipa`.
+2. Installe [Sideloadly](https://sideloadly.io) et la version d'iTunes qu'il
+   demande (celle du site d'Apple, pas du Microsoft Store).
+3. Branche l'iPhone en USB, accepte « Se fier à cet ordinateur », glisse
+   `Moyeo.ipa` dans Sideloadly, saisis ton identifiant Apple, puis *Start*.
+4. Sur l'iPhone : Réglages → Général → VPN et gestion de l'appareil → fais
+   confiance à ton identifiant. Puis Réglages → Confidentialité et sécurité →
+   Mode développeur → active-le et redémarre.
+
+Avec un compte Apple gratuit, l'application expire au bout de 7 jours : refais
+l'étape 3, ou laisse Sideloadly la renouveler. Un compte Apple secondaire est
+préférable, puisque Sideloadly est un outil tiers.
+
+## Installer avec un Mac
+
+Il faut Xcode 16 ou plus récent.
 
 1. Ouvre `ios/Moyeo.xcodeproj`.
 2. Cible *Moyeo* → *Signing & Capabilities* : choisis ton équipe (*Team*). Si
@@ -21,10 +39,26 @@ TestFlight et l'App Store demandent un compte développeur payant.
 | Situation | Adresse à saisir |
 | --- | --- |
 | Tunnel Cloudflare (voir `deploy/cloudflared-setup.sh`) | `moyeo.mondomaine.fr` |
+| Tailscale (voir ci-dessous) | `raspberrypi.ton-tailnet.ts.net` |
 | Même Wi-Fi, serveur lancé avec `--host 0.0.0.0` | `192.168.1.20:8765` |
 
 Le certificat auto-signé de `--https` est refusé par iOS : sur le réseau local,
 utilise HTTP. Ailleurs, HTTPS avec un vrai certificat est obligatoire.
+
+### Raspberry Pi avec Tailscale
+
+Active MagicDNS et les certificats HTTPS dans la console Tailscale (*DNS*),
+installe Tailscale sur l'iPhone, puis sur le Pi :
+
+```bash
+# Service installé par deploy/install-pi.sh (certificat auto-signé)
+sudo tailscale serve --bg https+insecure://localhost:8765
+tailscale serve status    # affiche l'adresse à saisir dans l'application
+```
+
+Tailscale fournit un vrai certificat : ni le serveur ni l'application ne changent.
+L'adresse brute en `100.x.y.z` ne convient pas, l'application la refuse sans
+certificat valide. Tailscale doit rester actif sur l'iPhone.
 
 ## Notifications
 

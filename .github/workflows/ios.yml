@@ -12,6 +12,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ipa:
+    # Fichier non signé, à installer depuis Windows : voir ios/README.md.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire Moyeo.ipa
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project Moyeo.xcodeproj -scheme Moyeo -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | grep -E "error:|\*\*"
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Moyeo.app Payload/
+          lipo -info Payload/Moyeo.app/Moyeo
+          plutil -extract BGTaskSchedulerPermittedIdentifiers json -o - Payload/Moyeo.app/Info.plist
+          zip -qry Moyeo.ipa Payload
+          ls -l Moyeo.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moyeo-ipa
+          path: ios/Moyeo.ipa
+          if-no-files-found: error
+
   application:
     runs-on: macos-15
     timeout-minutes: 45

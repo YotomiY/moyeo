@@ -6,7 +6,11 @@ import UserNotifications
 /// Actualisation en arrière-plan : iOS réveille l'application de temps en
 /// temps, elle interroge le serveur et prévient l'élève s'il y a du nouveau.
 enum Veille {
-    static let identifiant = (Bundle.main.bundleIdentifier ?? "moyeo") + ".rafraichir"
+    /// Lu dans Info.plist : Sideloadly et AltStore changent l'identifiant de
+    /// l'application en la signant, mais pas cette liste.
+    static let identifiant =
+        (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first
+        ?? "com.yotomiy.moyeo.rafraichir"
 
     static func planifier() {
         let demande = BGAppRefreshTaskRequest(identifier: identifiant)
