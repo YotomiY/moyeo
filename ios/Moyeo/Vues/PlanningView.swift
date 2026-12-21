@@ -350,6 +350,7 @@ private struct QuiEstLibreView: View {
                                     Text(g.statut).font(.subheadline).foregroundStyle(g.libre ? Color.accent : .secondary)
                                 }
                             }
+                            .listRowBackground(Color.surface)
                         }
                     }
                 }

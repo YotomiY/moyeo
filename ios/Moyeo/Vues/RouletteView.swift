@@ -34,6 +34,7 @@ struct RouletteView: View {
                 IconeMatiere(matiere: note.matiere, taille: 64)
                 Text(note.matiere).font(.system(.largeTitle, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
                 Text(sousTitre).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .lineLimit(2, reservesSpace: true)
                     .contentTransition(.opacity)
             }
             .padding(.horizontal, 24)
@@ -51,6 +52,8 @@ struct RouletteView: View {
                 if etape == .arrivee {
                     Button { fermer() } label: { Text("Fermer").fontWeight(.semibold).frame(maxWidth: .infinity) }
                         .boutonPrincipal()
+                    // Garde la hauteur des deux boutons.
+                    Button {} label: { Text(" ") }.boutonSecondaire().hidden()
                 } else {
                     Button(action: lancer) { Text("Lancer la roulette").fontWeight(.semibold).frame(maxWidth: .infinity) }
                         .boutonPrincipal()

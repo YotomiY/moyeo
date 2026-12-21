@@ -78,6 +78,15 @@ un PRONOTE simulé (mot de passe : `secret`) :
 python ios/serveur-factice.py --host 0.0.0.0
 ```
 
+## Avec ou sans serveur
+
+| Sur l'iPhone, sans serveur | Avec le serveur Moyeo |
+| --- | --- |
+| Moyennes, simulateur, statistiques, roulette | Connexion à PRONOTE et lecture des données |
+| Export CSV des notes affichées | Codes de partage, emplois du temps et classement des amis |
+| Recherche Parcoursup (appel direct aux données ouvertes) | Synchronisation avec la version web |
+| Dernières données, consultables hors ligne | Administration |
+
 ## Organisation
 
 ```

@@ -167,7 +167,7 @@ struct ClassementView: View {
                                 Spacer()
                                 Text(nombre(r.moyenne)).fontWeight(.semibold).monospacedDigit()
                             }
-                            .listRowBackground(r.moi ? Color.accent.opacity(0.12) : .surface)
+                            .listRowBackground(Color.surface.overlay(Color.accent.opacity(r.moi ? 0.12 : 0)))
                             .accessibilityElement(children: .combine)
                         }
                     }

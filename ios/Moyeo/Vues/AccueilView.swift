@@ -22,8 +22,11 @@ struct AccueilView: View {
                         .background(Color.accent.opacity(0.12), in: .capsule)
                         .frame(maxWidth: .infinity)
                 }
-                MoyenneView().apparition()
-                MaintenantView(fiche: $fiche).apparition(1)
+                VStack(spacing: 0) {
+                    MoyenneView()
+                    MaintenantView(fiche: $fiche)
+                }
+                .apparition()
                 aVenir
                 devoirs
                 dernieresNotes
@@ -350,6 +353,7 @@ private struct MaintenantView: View {
                     .carte()
                 }
                 .buttonStyle(Pression())
+                .padding(.top, 14)
             }
         }
     }

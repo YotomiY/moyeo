@@ -77,6 +77,33 @@ final class ParcoursTests: XCTestCase {
         }
     }
 
+    /// Mode sombre, pendant une journée de cours.
+    func testSombre() {
+        app.terminate()
+        // Fuseau où il est environ 9 h 30 : le cours d'anglais de la démo est en cours.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let c = utc.dateComponents([.hour, .minute], from: Date())
+        var decalage = 9 * 60 + 30 - (c.hour! * 60 + c.minute!)
+        if decalage < -11 * 60 { decalage += 24 * 60 }
+        // POSIX compte à l'envers : « X-5 » est en avance de 5 h.
+        let absolu = abs(decalage)
+        app.launchEnvironment["TZ"] = "X\(decalage < 0 ? "+" : "-")\(absolu / 60):\(String(format: "%02d", absolu % 60))"
+        app.launchArguments += ["-theme", "sombre"]
+        app.launch()
+        ouvrirDemo()
+        capture("12-sombre-accueil")
+        XCTAssertTrue(element("En ce moment").exists || app.buttons.matching(NSPredicate(format: "label CONTAINS 'En ce moment'")).firstMatch.exists)
+        app.swipeUp()
+        app.swipeUp()
+        capture("13-sombre-notes")
+        app.swipeUp()
+        capture("14-sombre-matieres")
+        app.swipeDown()
+        onglet("Planning")
+        capture("15-sombre-planning")
+    }
+
     func testQuiEstLibre() {
         ouvrirDemo()
         onglet("Planning")
