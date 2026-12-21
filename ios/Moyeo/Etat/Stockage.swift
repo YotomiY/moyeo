@@ -1,0 +1,70 @@
+import Foundation
+import MoyeoCore
+
+/// Dernières données connues, pour l'affichage hors ligne et la veille.
+struct Cache: Codable {
+    var eleve: String
+    var periode: Periode?
+    var notes: [Note]
+    var devoirs: [Devoir]
+    var cours: [Cours]
+    var prefs: Prefs
+    var faits: [String: Bool]
+}
+
+enum Stockage {
+    private static let defauts = UserDefaults.standard
+    private static let dossier = URL.applicationSupportDirectory
+    private static var fichier: URL { dossier.appending(path: "cache.json") }
+
+    static var serveur: URL? {
+        get { defauts.string(forKey: "serveur").flatMap(URL.init(string:)) }
+        set { defauts.set(newValue?.absoluteString, forKey: "serveur") }
+    }
+
+    static var urlPronote: String {
+        get { defauts.string(forKey: "url-pronote") ?? "https://e034040s.index-education.net/pronote/eleve.html" }
+        set { defauts.set(newValue, forKey: "url-pronote") }
+    }
+
+    static var identifiant: String {
+        get { defauts.string(forKey: "identifiant") ?? "" }
+        set { defauts.set(newValue, forKey: "identifiant") }
+    }
+
+    static func lireCache() -> Cache? {
+        guard let donnees = try? Data(contentsOf: fichier) else { return nil }
+        return try? JSONDecoder().decode(Cache.self, from: donnees)
+    }
+
+    static func ecrire(_ cache: Cache) {
+        guard let donnees = try? JSONEncoder().encode(cache) else { return }
+        try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
+        // Lisible par la veille quand l'iPhone est verrouillé, jamais avant le
+        // premier déverrouillage.
+        try? donnees.write(to: fichier, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    static func effacerCache() { try? FileManager.default.removeItem(at: fichier) }
+
+    static func revelees(_ eleve: String) -> Set<String>? {
+        let tout = defauts.dictionary(forKey: "revelees") as? [String: [String]]
+        return tout?[eleve].map(Set.init)
+    }
+
+    static func ecrireRevelees(_ signatures: Set<String>, eleve: String) {
+        var tout = defauts.dictionary(forKey: "revelees") as? [String: [String]] ?? [:]
+        tout[eleve] = signatures.sorted()
+        defauts.set(tout, forKey: "revelees")
+    }
+
+    static func oublierRevelees(_ eleve: String) {
+        var tout = defauts.dictionary(forKey: "revelees") as? [String: [String]] ?? [:]
+        tout[eleve] = nil
+        defauts.set(tout, forKey: "revelees")
+    }
+
+    static func effacerCookies() {
+        HTTPCookieStorage.shared.cookies?.forEach(HTTPCookieStorage.shared.deleteCookie)
+    }
+}

@@ -1,0 +1,85 @@
+import BackgroundTasks
+import MoyeoCore
+import UIKit
+import UserNotifications
+
+/// Actualisation en arrière-plan : iOS réveille l'application de temps en
+/// temps, elle interroge le serveur et prévient l'élève s'il y a du nouveau.
+enum Veille {
+    static let identifiant = (Bundle.main.bundleIdentifier ?? "moyeo") + ".rafraichir"
+
+    static func planifier() {
+        let demande = BGAppRefreshTaskRequest(identifier: identifiant)
+        demande.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(demande)
+    }
+
+    static func annuler() { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifiant) }
+
+    static func executer() async {
+        guard let serveur = Stockage.serveur, var cache = Stockage.lireCache() else { return }
+        planifier()
+        let api = ClientAPI(serveur: serveur)
+        let base = Jour.aujourdhui()
+        async let n = api.notes()
+        async let d = api.devoirs(base, Jour.ajouter(base, 14))
+        guard let (reponse, devoirs) = try? await (n, d) else { return }
+
+        let notesConnues = Set(cache.notes.map(signature))
+        let devoirsConnus = Set(cache.devoirs.map(\.cle))
+        // La fenêtre de 14 jours avance : un devoir lointain qui y entre n'est
+        // signalé que s'il est nouveau pour l'élève, donc une seule fois.
+        let nouvelles = reponse.notes.filter { $0.note != nil && !notesConnues.contains(signature($0)) }
+        let ajoutes = devoirs.filter { !devoirsConnus.contains($0.cle) && !(cache.faits[$0.cle] ?? $0.fait) }
+
+        cache.notes = reponse.notes
+        cache.periode = reponse.periode
+        cache.devoirs = devoirs
+        // La déconnexion a pu effacer le cache pendant l'appel : ne pas le recréer.
+        guard Stockage.lireCache()?.eleve == cache.eleve else { return }
+        Stockage.ecrire(cache)
+
+        // La valeur reste cachée : elle se découvre avec la roulette.
+        for note in nouvelles.prefix(5) {
+            await notifier("Nouvelle note", "\(note.matiere) : nouvelle note", id: "note-\(signature(note))", onglet: "accueil")
+        }
+        if let premier = ajoutes.first {
+            let corps = ajoutes.count == 1
+                ? "\(premier.matiere) : \(premier.texte)" : "\(ajoutes.count) devoirs ajoutés sur PRONOTE"
+            await notifier("Nouveau devoir", corps, id: "devoirs-\(premier.cle)", onglet: "devoirs")
+        }
+    }
+
+    static func notifier(_ titre: String, _ corps: String, id: String, onglet: String) async {
+        let contenu = UNMutableNotificationContent()
+        contenu.title = titre
+        contenu.body = corps
+        contenu.sound = .default
+        contenu.userInfo = ["onglet": onglet]
+        try? await UNUserNotificationCenter.current()
+            .add(UNNotificationRequest(identifier: id, content: contenu, trigger: nil))
+    }
+}
+
+final class DelegueApp: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    @MainActor let navigation = Navigation()
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions { [.banner, .sound] }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        let onglet = response.notification.request.content.userInfo["onglet"] as? String
+        await MainActor.run { navigation.onglet = onglet == "devoirs" ? .devoirs : .accueil }
+    }
+}

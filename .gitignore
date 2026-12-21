@@ -29,3 +29,10 @@ Thumbs.db
 # Archives et artefacts
 *.zip
 *.log
+
+# Xcode et Swift
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcresult

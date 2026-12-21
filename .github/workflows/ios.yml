@@ -1,0 +1,45 @@
+name: iOS
+
+on:
+  push:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  application:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Lancer Moyeo avec un PRONOTE simulé
+        run: |
+          nohup python ios/serveur-factice.py > serveur.log 2>&1 &
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8765/api/v1/sante
+      - name: Tester la logique et le client de l'API
+        env:
+          MOYEO_TEST_SERVEUR: 127.0.0.1:8765
+        run: swift test --package-path ios/MoyeoCore
+      - name: Compiler et parcourir l'application
+        working-directory: ios
+        run: |
+          set -o pipefail
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 16"))][0].udid')
+          xcodebuild test -project Moyeo.xcodeproj -scheme Moyeo \
+            -destination "id=$id" -resultBundlePath Resultat.xcresult \
+            CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning:|Test Case|\*\*|Executed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultat-ios
+          path: ios/Resultat.xcresult

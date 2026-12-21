@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 RACINE = Path(__file__).resolve().parent.parent
 SORTIE = RACINE / "web" / "icons"
 ENCRE = (24, 24, 27, 255)
+CATALOGUE_IOS = RACINE / "ios" / "Moyeo" / "Assets.xcassets"
 BLANC = (255, 255, 255, 255)
 SUR_ECHANTILLON = 4
 
@@ -46,6 +47,16 @@ def dessiner(taille: int, fond: tuple[int, int, int, int] | None = ENCRE, marge:
     return image.resize((taille, taille), Image.LANCZOS)
 
 
+def icones_ios() -> None:
+    """Icône de l'application iOS : opaque et sans arrondi, iOS le découpe lui-même."""
+    image = Image.new("RGB", (1024, 1024), ENCRE[:3])
+    marque = dessiner(1024, fond=None)
+    # La marque sans fond est encre : on s'en sert de masque pour la tracer en blanc.
+    image.paste(BLANC[:3], (0, 0), marque)
+    image.save(CATALOGUE_IOS / "AppIcon.appiconset" / "icone.png")
+    image.resize((256, 256), Image.LANCZOS).save(CATALOGUE_IOS / "Logo.imageset" / "logo.png")
+
+
 def main() -> None:
     SORTIE.mkdir(parents=True, exist_ok=True)
 
@@ -65,6 +76,8 @@ def main() -> None:
     marque = dessiner(512, fond=None, marge=0.16)
     maskable.paste(marque, (0, 0), marque)
     maskable.save(SORTIE / "maskable-512.png")
+
+    icones_ios()
 
     for fichier in sorted(SORTIE.iterdir()):
         with Image.open(fichier) as controle:
