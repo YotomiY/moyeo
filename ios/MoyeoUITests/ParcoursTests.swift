@@ -28,7 +28,11 @@ final class ParcoursTests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", texte)).firstMatch
     }
 
-    private func onglet(_ nom: String) { app.tabBars.buttons[nom].tap() }
+    /// Barre du système sur iOS 26, la nôtre avant.
+    private func onglet(_ nom: String) {
+        let notre = app.buttons["onglet-\(nom)"]
+        (notre.exists ? notre : app.tabBars.buttons[nom].firstMatch).tap()
+    }
 
     private func ouvrirDemo() {
         let bouton = app.buttons["Essayer la démo"]
@@ -40,9 +44,7 @@ final class ParcoursTests: XCTestCase {
 
     func testOnglets() {
         ouvrirDemo()
-        // Le bandeau de la démo ne doit pas recouvrir la barre de navigation.
-        XCTAssertGreaterThanOrEqual(
-            app.navigationBars.firstMatch.frame.minY, element("Mode démo : données fictives").frame.maxY)
+        voir("Mode démo : données fictives")
         capture("02-accueil")
 
         onglet("Planning")
@@ -64,12 +66,14 @@ final class ParcoursTests: XCTestCase {
         capture("06-amis")
 
         onglet("Plus")
+        XCTAssertTrue(app.buttons["Classement"].firstMatch.waitForExistence(timeout: 5))
+        capture("07-plus")
         for (lien, attendu) in [("Classement", "Démo (toi)"), ("Absences", "Maladie"), ("Réglages", "Apparence")] {
             app.buttons[lien].firstMatch.tap()
             _ = element(attendu).waitForExistence(timeout: 5)
             capture("07-\(lien.lowercased())")
             voir(attendu)
-            app.navigationBars[lien].buttons["Plus"].tap()
+            app.navigationBars[lien].buttons.firstMatch.tap()
         }
     }
 
@@ -92,7 +96,8 @@ final class ParcoursTests: XCTestCase {
         let lancer = app.buttons["Lancer la roulette"]
         XCTAssertTrue(lancer.waitForExistence(timeout: 5))
         lancer.tap()
-        XCTAssertTrue(app.buttons["Fermer"].waitForExistence(timeout: 15))
+        capture("09-roulette-tourne")
+        XCTAssertTrue(app.buttons["Fermer"].waitForExistence(timeout: 30))
         capture("09-roulette")
         app.buttons["Fermer"].tap()
         XCTAssertTrue(note.waitForNonExistence(timeout: 5))

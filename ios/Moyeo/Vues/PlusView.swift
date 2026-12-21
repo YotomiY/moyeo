@@ -2,21 +2,44 @@ import MoyeoCore
 import SwiftUI
 
 struct PlusView: View {
+    @Namespace private var espace
+
+    private let colonnes = [GridItem(.adaptive(minimum: 150), spacing: 14)]
+
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    NavigationLink { SimulateurView() } label: { Label("Simulateur", systemImage: "slider.horizontal.3") }
-                    NavigationLink { ClassementView() } label: { Label("Classement", systemImage: "trophy") }
-                    NavigationLink { AbsencesView() } label: { Label("Absences", systemImage: "clock.badge.exclamationmark") }
-                    NavigationLink { OrientationView() } label: { Label("Orientation", systemImage: "safari") }
-                }
-                Section {
-                    NavigationLink { ReglagesView() } label: { Label("Réglages", systemImage: "gearshape") }
+            Page {
+                LazyVGrid(columns: colonnes, spacing: 14) {
+                    tuile("Simulateur", "Et si j'avais 15 ?", "slider.horizontal.3", .blue, 0) { SimulateurView() }
+                    tuile("Classement", "Entre amis", "trophy.fill", .orange, 1) { ClassementView() }
+                    tuile("Absences", "Retards et punitions", "clock.badge.exclamationmark.fill", .pink, 2) { AbsencesView() }
+                    tuile("Orientation", "Formations Parcoursup", "graduationcap.fill", .purple, 3) { OrientationView() }
+                    tuile("Réglages", "Thème, alertes, compte", "gearshape.fill", .gray, 4) { ReglagesView() }
                 }
             }
             .navigationTitle("Plus")
         }
+    }
+
+    private func tuile(
+        _ titre: String, _ detail: String, _ icone: String, _ couleur: Color, _ rang: Int,
+        @ViewBuilder vers: @escaping () -> some View
+    ) -> some View {
+        NavigationLink { vers().arriveeZoom(titre, espace) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: icone).font(.title2.weight(.semibold)).foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .background(couleur.gradient, in: .rect(cornerRadius: 18, style: .continuous))
+                    .padding(.bottom, 14)
+                Text(titre).font(.system(.headline, design: .rounded)).foregroundStyle(Color.primary)
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .carte()
+            .departZoom(titre, espace)
+        }
+        .buttonStyle(Pression())
+        .accessibilityLabel(titre)
+        .apparition(rang)
     }
 }
 
@@ -47,7 +70,7 @@ struct SimulateurView: View {
                     LabeledContent("Coefficient") {
                         TextField("1", text: $coef).focused($saisie).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
-                    Button("Ajouter") { ajouter(matiere) }
+                    Button("Ajouter") { withAnimation(.spring) { ajouter(matiere) } }
                     Button("Quelle note viser ?") { viser(matiere) }
                     if let message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
                 }
@@ -66,6 +89,7 @@ struct SimulateurView: View {
                 }
             }
         }
+        .fondMoyeo()
         .navigationTitle("Simulateur")
         .scrollDismissesKeyboard(.interactively)
     }
@@ -76,7 +100,7 @@ struct SimulateurView: View {
             Spacer()
             Text(nombre(avant)).foregroundStyle(.secondary)
             Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
-            Text(nombre(apres)).foregroundStyle(avant == apres ? Color.primary : .accent)
+            Text(nombre(apres)).contentTransition(.numericText()).foregroundStyle(avant == apres ? Color.primary : .accent)
         }
         .monospacedDigit()
     }
@@ -140,9 +164,10 @@ struct AbsencesView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
+        .fondMoyeo()
         .navigationTitle("Absences")
         .task { await magasin.chargerVieScolaire() }
-        .refreshable { await magasin.chargerVieScolaire() }
+        .refreshable { await magasin.chargerVieScolaire(force: true) }
     }
 
     private func vide(_ texte: String) -> some View { Text(texte).foregroundStyle(.secondary) }
@@ -163,7 +188,6 @@ struct AbsencesView: View {
 }
 
 struct OrientationView: View {
-    @Environment(Magasin.self) private var magasin
     @State private var requete = ""
     @State private var resultats: [Formation]?
     @State private var erreur: String?
@@ -194,6 +218,7 @@ struct OrientationView: View {
                     description: Text("Cherche une formation, un métier ou une ville."))
             }
         }
+        .fondMoyeo()
         .navigationTitle("Orientation")
         .searchable(text: $requete, placement: .navigationBarDrawer(displayMode: .always), prompt: "Formation, métier, ville")
         .onSubmit(of: .search) { Task { await chercher() } }
@@ -205,9 +230,8 @@ struct OrientationView: View {
         let q = String(requete.trimmingCharacters(in: .whitespaces).prefix(80))
         erreur = nil
         guard q.count >= 2 else { return erreur = "Indique au moins deux caractères." }
-        guard let api = magasin.api else { return erreur = "La recherche passe par ton serveur Moyeo : connecte-toi d'abord." }
         enCours = true
         defer { enCours = false }
-        do { resultats = try await api.orientation(q) } catch { erreur = erreurLisible(error) }
+        do { resultats = try await Parcoursup.chercher(q) } catch is CancellationError {} catch { erreur = erreurLisible(error) }
     }
 }

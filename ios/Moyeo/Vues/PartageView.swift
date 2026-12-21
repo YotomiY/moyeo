@@ -34,7 +34,7 @@ struct PartageView: View {
                             saisieActive = false
                             Task { if await magasin.ajouterAmi(code: saisie, notes: amiPartageNotes) { saisie = "" } }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .boutonPrincipal()
                         .disabled(saisie.count != 6)
                     }
                     Toggle("Cette personne partage ses moyennes", isOn: $amiPartageNotes)
@@ -74,6 +74,7 @@ struct PartageView: View {
                     }
                 }
             }
+            .fondMoyeo()
             .navigationTitle("Amis")
             .task { await magasin.chargerPartage() }
             .refreshable { await magasin.chargerPartage() }
@@ -91,7 +92,9 @@ struct PartageView: View {
         let code = actifs.first?.code ?? ""
         VStack(spacing: 14) {
             Text(code.isEmpty ? "••• •••" : "\(code.prefix(3)) \(code.dropFirst(3))")
-                .font(.system(size: 42, weight: .bold)).monospacedDigit()
+                .font(.system(size: 46, weight: .bold, design: .rounded)).monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(.spring, value: code)
                 .foregroundStyle(code.isEmpty ? .tertiary : .primary)
                 .textSelection(.enabled)
             if !code.isEmpty {
@@ -104,7 +107,7 @@ struct PartageView: View {
                         Label("Envoyer", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                     }
                 }
-                .buttonStyle(.bordered)
+                .boutonSecondaire()
             }
         }
         .frame(maxWidth: .infinity)
@@ -151,7 +154,15 @@ struct ClassementView: View {
                     Section(m.matiere) {
                         ForEach(Array(m.rangs.enumerated()), id: \.offset) { i, r in
                             HStack {
-                                Text("\(i + 1)").foregroundStyle(.secondary).monospacedDigit().frame(width: 24)
+                                Group {
+                                    if i < 3 {
+                                        Image(systemName: "medal.fill").foregroundStyle([Color.yellow, .gray, .brown][i])
+                                            .accessibilityLabel("\(i + 1)")
+                                    } else {
+                                        Text("\(i + 1)").foregroundStyle(.secondary).monospacedDigit()
+                                    }
+                                }
+                                .frame(width: 28)
                                 Text(r.nom + (r.moi ? " (toi)" : "")).fontWeight(r.moi ? .bold : .regular)
                                 Spacer()
                                 Text(nombre(r.moyenne)).fontWeight(.semibold).monospacedDigit()
@@ -168,8 +179,9 @@ struct ClassementView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
+        .fondMoyeo()
         .navigationTitle("Classement")
         .task { await magasin.chargerClassement() }
-        .refreshable { await magasin.chargerClassement() }
+        .refreshable { await magasin.chargerClassement(force: true) }
     }
 }

@@ -18,7 +18,7 @@ struct Page<Contenu: View>: View {
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
         }
-        .background(Color.fond)
+        .background { Fond() }
         .scrollDismissesKeyboard(.interactively)
     }
 }
@@ -28,18 +28,19 @@ struct Rubrique<Contenu: View>: View {
     @ViewBuilder var contenu: Contenu
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(titre).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text(titre).font(.system(.title3, design: .rounded, weight: .bold)).accessibilityAddTraits(.isHeader)
             contenu
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .apparition(1)
     }
 }
 
 extension View {
     func carte() -> some View {
-        padding(14)
+        padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surface, in: .rect(cornerRadius: 16))
+            .background(Color.surface, in: .rect(cornerRadius: 26, style: .continuous))
     }
 }
 
@@ -50,11 +51,11 @@ struct Lignes<Element, Ligne: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(elements.indices, id: \.self) { i in
-                if i > 0 { Divider().padding(.leading, 14) }
-                ligne(elements[i]).padding(14)
+                if i > 0 { Divider().padding(.leading, 16).opacity(0.6) }
+                ligne(elements[i]).padding(.horizontal, 16).padding(.vertical, 13).defilementDoux()
             }
         }
-        .background(Color.surface, in: .rect(cornerRadius: 16))
+        .background(Color.surface, in: .rect(cornerRadius: 26, style: .continuous))
     }
 }
 
@@ -87,7 +88,7 @@ struct Vide: View {
     let icone: String
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: icone).font(.title2).foregroundStyle(.tertiary)
+            Image(systemName: icone).font(.system(size: 30)).foregroundStyle(Color.accent.gradient)
             Text(texte).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -103,7 +104,7 @@ struct Tuile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(titre).font(.caption).foregroundStyle(.secondary)
-            Text(valeur).font(.title2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text(valeur).font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.6)
             Text(detail).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxHeight: .infinity, alignment: .top)

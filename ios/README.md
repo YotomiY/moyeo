@@ -24,7 +24,7 @@ préférable, puisque Sideloadly est un outil tiers.
 
 ## Installer avec un Mac
 
-Il faut Xcode 16 ou plus récent.
+Il faut Xcode 26 ou plus récent.
 
 1. Ouvre `ios/Moyeo.xcodeproj`.
 2. Cible *Moyeo* → *Signing & Capabilities* : choisis ton équipe (*Team*). Si

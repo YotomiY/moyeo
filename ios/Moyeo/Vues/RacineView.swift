@@ -3,91 +3,129 @@ import SwiftUI
 
 struct RacineView: View {
     @Environment(Magasin.self) private var magasin
-    @Environment(Navigation.self) private var navigation
     @State private var reconnexion = false
 
     var body: some View {
-        @Bindable var navigation = navigation
-        Group {
+        ZStack {
             switch magasin.phase {
             case .demarrage:
-                VStack(spacing: 20) {
-                    Marque(taille: 88)
-                    ProgressView()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.fond)
+                Demarrage().transition(.opacity)
             case .accueil:
-                BienvenueView()
+                BienvenueView().transition(.opacity.combined(with: .scale(scale: 1.04)))
             case .application:
-                // Au-dessus des onglets, et non en surimpression : le bandeau
-                // masquerait le bouton de retour et les menus.
-                VStack(spacing: 0) {
-                    bandeau
-                    TabView(selection: $navigation.onglet) {
-                        AccueilView().tabItem { Label("Accueil", systemImage: "house") }.tag(Onglet.accueil)
-                        PlanningView().tabItem { Label("Planning", systemImage: "calendar") }.tag(Onglet.planning)
-                        DevoirsView().tabItem { Label("Devoirs", systemImage: "book.closed") }.tag(Onglet.devoirs)
-                        PartageView().tabItem { Label("Amis", systemImage: "person.2") }.tag(Onglet.amis)
-                        PlusView().tabItem { Label("Plus", systemImage: "ellipsis") }.tag(Onglet.plus)
-                    }
-                }
+                Onglets().transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
+        .fontDesign(.rounded)
+        .animation(.spring(duration: 0.55, bounce: 0.15), value: magasin.phase)
         .task { await magasin.demarrer() }
-        .overlay(alignment: .bottom) { ToastView() }
+        .overlay(alignment: .bottom) { Messages(reconnexion: $reconnexion) }
         .sheet(isPresented: $reconnexion) { NavigationStack { ConnexionView() } }
         .onChange(of: magasin.liaison) { _, etat in if etat == .aJour { reconnexion = false } }
     }
+}
 
-    @ViewBuilder private var bandeau: some View {
-        switch magasin.liaison {
-        case .aJour:
-            if magasin.demo { ligne("Mode démo : données fictives", "sparkles", .accent) }
-        case .horsLigne:
-            ligne("Hors ligne : dernières données connues", "wifi.slash", .orange)
-        case .sessionExpiree:
-            Button { reconnexion = true } label: {
-                ligne("Session expirée. Se reconnecter", "person.badge.key", .orange)
-            }
-        }
-    }
-
-    private func ligne(_ texte: String, _ icone: String, _ couleur: Color) -> some View {
-        Label(texte, systemImage: icone)
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(couleur)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity)
-            .background(.bar)
+private struct Demarrage: View {
+    @State private var respire = false
+    var body: some View {
+        Marque(taille: 96)
+            .scaleEffect(respire ? 1.06 : 0.94)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { Fond(anime: true) }
+            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { respire = true } }
+            .accessibilityLabel("Chargement")
     }
 }
 
-private struct ToastView: View {
-    @Environment(Magasin.self) private var magasin
+private struct Onglets: View {
+    @Environment(Navigation.self) private var navigation
 
     var body: some View {
-        ZStack {
-            if let texte = magasin.toast {
-                Text(texte)
-                    .font(.subheadline.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
-                    .background(.regularMaterial, in: .rect(cornerRadius: 18))
-                    .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 64)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .onTapGesture { magasin.toast = nil }
+        @Bindable var navigation = navigation
+        if #available(iOS 26, *) {
+            // Barre flottante en Liquid Glass fournie par le système.
+            onglets($navigation.onglet).barreQuiSeReplie()
+        } else {
+            onglets($navigation.onglet)
+                .contentMargins(.bottom, 84, for: .scrollContent)
+                .overlay(alignment: .bottom) {
+                    BarreFlottante(onglet: $navigation.onglet).ignoresSafeArea(.keyboard)
+                }
+        }
+    }
+
+    private func onglets(_ choix: Binding<Onglet>) -> some View {
+        TabView(selection: choix) {
+            ForEach(Onglet.allCases, id: \.self) { o in
+                ecran(o)
+                    .sansBarreSysteme()
+                    .tabItem { Label(o.titre, systemImage: o.icone) }
+                    .tag(o)
             }
         }
-        .animation(.snappy, value: magasin.toast)
+        .sensoryFeedback(.selection, trigger: choix.wrappedValue)
+    }
+
+    @ViewBuilder private func ecran(_ o: Onglet) -> some View {
+        switch o {
+        case .accueil: AccueilView()
+        case .planning: PlanningView()
+        case .devoirs: DevoirsView()
+        case .amis: PartageView()
+        case .plus: PlusView()
+        }
+    }
+}
+
+/// Messages flottants au-dessus de la barre d'onglets.
+private struct Messages: View {
+    @Environment(Magasin.self) private var magasin
+    @Binding var reconnexion: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let texte = magasin.toast {
+                Text(texte)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 13)
+                    .verre(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.8)))
+                    .onTapGesture { magasin.toast = nil }
+            }
+            if magasin.phase == .application {
+                switch magasin.liaison {
+                case .aJour: EmptyView()
+                case .horsLigne:
+                    pilule("Hors ligne · réessayer", "wifi.slash") { Task { await magasin.rafraichir(manuel: true) } }
+                case .sessionExpiree:
+                    pilule("Session expirée · se reconnecter", "person.badge.key.fill") { reconnexion = true }
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 76)
+        .animation(.spring(duration: 0.45, bounce: 0.3), value: magasin.toast)
+        .animation(.spring(duration: 0.45, bounce: 0.3), value: magasin.liaison)
         .task(id: magasin.toast) {
             guard let texte = magasin.toast else { return }
             AccessibilityNotification.Announcement(texte).post()
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled { magasin.toast = nil }
         }
+    }
+
+    private func pilule(_ texte: String, _ icone: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(texte, systemImage: icone)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.orange)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .verre(Capsule(), interactif: true)
+        }
+        .buttonStyle(Pression())
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

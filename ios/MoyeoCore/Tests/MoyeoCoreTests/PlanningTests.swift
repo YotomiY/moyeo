@@ -49,6 +49,22 @@ final class PlanningTests: XCTestCase {
         XCTAssertEqual(r[3].statut, "indisponible")
     }
 
+    func testProchainCours() {
+        let liste = [cours("B", "10:00", "11:00"), cours("A", "08:00", "09:00"), cours("X", "09:00", "10:00", annule: true)]
+        XCTAssertEqual(prochainCours(liste, jour: jour, maintenant: 510)?.avancement, 0.5)
+        let suivant = prochainCours(liste, jour: jour, maintenant: 545)
+        XCTAssertEqual(suivant?.cours.matiere, "B")
+        XCTAssertEqual(suivant?.reste, 55)
+        XCTAssertNil(prochainCours(liste, jour: jour, maintenant: 660))
+    }
+
+    func testElanRalentit() {
+        XCTAssertEqual(Elan.position(0, cible: 55), 0)
+        XCTAssertEqual(Elan.position(Elan.duree, cible: 55), 55)
+        let pas = (0..<13).map { Elan.position(Double($0 + 1), cible: 55) - Elan.position(Double($0), cible: 55) }
+        for (avant, apres) in zip(pas, pas.dropFirst()) { XCTAssertGreaterThan(avant, apres) }
+    }
+
     func testDemo() {
         let d = Demo(base: jour)
         XCTAssertEqual(d.notes.filter { estVerrouillee($0, revelees: d.revelees) }.map(\.matiere), ["Physique"])

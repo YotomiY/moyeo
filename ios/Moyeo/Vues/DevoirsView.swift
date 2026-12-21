@@ -76,15 +76,18 @@ struct LigneDevoir: View {
                     .font(.title2)
                     .foregroundStyle(fait ? Color.accent : .secondary)
                     .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: fait)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(Pression())
             .sensoryFeedback(.success, trigger: fait) { _, nouveau in nouveau }
             .accessibilityLabel("Marquer « \(devoir.texte) » comme fait")
             .accessibilityValue(fait ? "fait" : "à faire")
 
             Button { fiche = .devoir(devoir) } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack {
+                    HStack(spacing: 6) {
+                        Image(systemName: StyleMatiere(devoir.matiere).icone).font(.caption)
+                            .foregroundStyle(StyleMatiere(devoir.matiere).couleur).accessibilityHidden(true)
                         Text(devoir.matiere).font(.subheadline.bold()).lineLimit(1)
                         if rang(devoir.matiere) < 3 {
                             Pastille(texte: etiquette(devoir.matiere), genre: .accent)
@@ -102,9 +105,11 @@ struct LigneDevoir: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(fait ? 0.5 : 1)
+                .animation(.easeOut(duration: 0.25), value: fait)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(Pression())
         }
     }
 }
@@ -126,8 +131,8 @@ struct LigneEvaluation: View {
                     Text("\(Jour.numero(evaluation.date))").font(.headline)
                     Text(Jour.mois(evaluation.date)).font(.caption2).foregroundStyle(.secondary)
                 }
-                .frame(width: 42, height: 42)
-                .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 10))
+                .frame(width: 46, height: 46)
+                .background(StyleMatiere(evaluation.matiere).couleur.opacity(0.15), in: .rect(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(evaluation.matiere).font(.subheadline.bold())
                     Text("\(evaluation.texte) · \(u.texte)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -138,6 +143,6 @@ struct LigneEvaluation: View {
             .multilineTextAlignment(.leading)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pression())
     }
 }

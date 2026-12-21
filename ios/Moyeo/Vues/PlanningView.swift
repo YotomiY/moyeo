@@ -14,7 +14,7 @@ struct PlanningView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     BandeSemaine(jour: $jour)
                     HStack {
-                        Text(majuscule(Jour.long(jour))).font(.title3.bold())
+                        Text(majuscule(Jour.long(jour))).font(.system(.title3, design: .rounded, weight: .bold)).contentTransition(.numericText())
                         Spacer()
                         let n = magasin.cours.filter { $0.jour == jour }.count
                         Text(n == 0 ? "pas de cours" : "\(n) cours").font(.subheadline).foregroundStyle(.secondary)
@@ -25,16 +25,20 @@ struct PlanningView: View {
                     }
                     .pickerStyle(.segmented)
                     if semaine {
-                        SemaineView(jour: $jour, fiche: $fiche)
+                        SemaineView(jour: $jour, fiche: $fiche).transition(.opacity)
                     } else {
                         JourView(jour: jour, fiche: $fiche, creneau: $creneau)
+                            .id(jour)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                     }
                 }
                 .padding(16)
                 .frame(maxWidth: 760)
+                .animation(.spring(duration: 0.4, bounce: 0.15), value: jour)
+                .animation(.spring(duration: 0.4, bounce: 0.15), value: semaine)
                 .frame(maxWidth: .infinity)
             }
-            .background(Color.fond)
+            .background { Fond() }
             .navigationTitle("Planning")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -79,6 +83,7 @@ extension Creneau: @retroactive Identifiable {
 private struct BandeSemaine: View {
     @Environment(Magasin.self) private var magasin
     @Binding var jour: String
+    @Namespace private var espace
 
     var body: some View {
         let lundi = Jour.lundi(jour)
@@ -108,17 +113,23 @@ private struct BandeSemaine: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(choisi ? Color.accent : .clear, in: .rect(cornerRadius: 12))
+                        .background {
+                            if choisi {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.accent.gradient)
+                                    .matchedGeometryEffect(id: "jour", in: espace)
+                            }
+                        }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(Pression())
                     .accessibilityLabel(Jour.long(courant))
                     .accessibilityAddTraits(choisi ? .isSelected : [])
                 }
             }
         }
         .padding(10)
-        .background(Color.surface, in: .rect(cornerRadius: 16))
+        .background(Color.surface, in: .rect(cornerRadius: 26, style: .continuous))
+        .sensoryFeedback(.selection, trigger: jour)
     }
 
     private var date: Binding<Date> {
@@ -241,7 +252,7 @@ private struct BlocView: View {
 
     var body: some View {
         if let action {
-            Button(action: action) { contenu }.buttonStyle(.plain)
+            Button(action: action) { contenu }.buttonStyle(Pression())
                 .accessibilityHint(bloc.genre == .libre ? "Voir quels amis sont libres" : "")
         } else {
             contenu
@@ -250,7 +261,7 @@ private struct BlocView: View {
 
     private var contenu: some View {
         let libre = bloc.genre == .libre
-        let couleur: Color = libre ? .secondary : bloc.controle ? .orange : .accent
+        let couleur: Color = libre ? .secondary : bloc.controle ? .orange : bloc.cours.map { StyleMatiere($0.matiere).couleur } ?? .accent
         let marques = [bloc.annule ? "annulé" : "", bloc.absent ? "absent" : "", bloc.controle ? "contrôle" : ""]
             .filter { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 1) {
@@ -266,12 +277,12 @@ private struct BlocView: View {
                 Text(bloc.sous).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .padding(.leading, 12)
+        .padding(.leading, 16)
         .padding(.trailing, 6)
         .frame(maxWidth: .infinity, minHeight: hauteur, maxHeight: hauteur, alignment: .leading)
-        .background(couleur.opacity(libre ? 0.07 : 0.14))
-        .overlay(alignment: .leading) { if !libre { couleur.frame(width: 4) } }
-        .clipShape(.rect(cornerRadius: 10))
+        .background(couleur.opacity(libre ? 0.07 : 0.17))
+        .overlay(alignment: .leading) { if !libre { Capsule().fill(couleur).frame(width: 4).padding(.vertical, 6).padding(.leading, 5) } }
+        .clipShape(.rect(cornerRadius: min(18, hauteur / 2.5), style: .continuous))
         .opacity(bloc.annule ? 0.5 : 1)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -307,7 +318,7 @@ private struct SemaineView: View {
                                 }
                                 .contentShape(.rect)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(Pression())
                         }
                     }
                 }
@@ -343,6 +354,7 @@ private struct QuiEstLibreView: View {
                     }
                 }
             }
+            .fondMoyeo()
             .navigationTitle("Libre · \(creneau.texte)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Fermer") { fermer() } }

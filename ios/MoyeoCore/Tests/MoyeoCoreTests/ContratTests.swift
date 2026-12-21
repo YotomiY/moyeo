@@ -44,6 +44,9 @@ final class ContratTests: XCTestCase {
         XCTAssertGreaterThan(minutes(try XCTUnwrap(cours.first).debut), 0)
         _ = try await api.absences()
         let csv = try await api.notesCSV()
+        // L'export fait sur l'iPhone doit être identique à celui du serveur.
+        let affichees = try await api.notes().notes
+        XCTAssertEqual(String(decoding: csvNotes(affichees), as: UTF8.self), String(decoding: csv, as: UTF8.self))
         XCTAssertFalse(csv.isEmpty)
 
         var prefs = Prefs(objectif: 16.5, modeAmis: .parallele)
@@ -89,5 +92,13 @@ final class ContratTests: XCTestCase {
             try await action()
             XCTFail("Erreur \(statut) attendue", line: line)
         } catch { XCTAssertEqual((error as? ErreurAPI)?.statut, statut, "\(error)", line: line) }
+    }
+
+    /// Vraie recherche dans les données ouvertes de Parcoursup.
+    func testParcoursupEnLigne() async throws {
+        guard ProcessInfo.processInfo.environment["MOYEO_TEST_SERVEUR"] != nil else { throw XCTSkip("hors ligne") }
+        let formations = try await Parcoursup.chercher("informatique")
+        XCTAssertFalse(formations.isEmpty)
+        XCTAssertTrue(formations.allSatisfy { !$0.formation.isEmpty })
     }
 }

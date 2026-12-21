@@ -56,6 +56,7 @@ struct ReglagesView: View {
                 if !magasin.demo { Text("La suppression efface du serveur ton compte, tes partages, tes amis et tes abonnements.") }
             }
         }
+        .fondMoyeo()
         .navigationTitle("Réglages")
         .task(id: phase) { await relire() }
         .alert("Supprimer toutes tes données Moyeo ?", isPresented: $confirmation) {
@@ -121,6 +122,7 @@ struct AdminView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
+        .fondMoyeo()
         .navigationTitle("Administration")
         .task { await charger() }
         .refreshable { await charger() }

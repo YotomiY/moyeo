@@ -117,11 +117,6 @@ public struct ClientAPI: Sendable {
         try await lire("amis/classement", ["debut": debut, "fin": fin])
     }
 
-    public func orientation(_ q: String) async throws -> [Formation] {
-        let r: OrientationReponse = try await lire("orientation", ["q": q])
-        return r.resultats
-    }
-
     // MARK: Administration
 
     public func adminSession() async throws -> AdminSession { try await lire("admin/session") }

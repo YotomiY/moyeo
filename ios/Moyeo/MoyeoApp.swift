@@ -49,7 +49,27 @@ enum Theme: String, CaseIterable, Identifiable {
     }
 }
 
-enum Onglet: Hashable { case accueil, planning, devoirs, amis, plus }
+enum Onglet: Hashable, CaseIterable {
+    case accueil, planning, devoirs, amis, plus
+    var titre: String {
+        switch self {
+        case .accueil: "Accueil"
+        case .planning: "Planning"
+        case .devoirs: "Devoirs"
+        case .amis: "Amis"
+        case .plus: "Plus"
+        }
+    }
+    var icone: String {
+        switch self {
+        case .accueil: "house"
+        case .planning: "calendar"
+        case .devoirs: "checkmark.circle"
+        case .amis: "person.2"
+        case .plus: "square.grid.2x2"
+        }
+    }
+}
 
 @MainActor @Observable
 final class Navigation {

@@ -196,11 +196,6 @@ public struct Formation: Codable, Hashable, Sendable {
     public var session: String
 }
 
-public struct OrientationReponse: Codable, Sendable {
-    public var requete: String
-    public var resultats: [Formation]
-}
-
 /// `POST /partages` renvoie aussi un jeton, inutile ici : le code suffit.
 public struct Partage: Codable, Hashable, Identifiable, Sendable {
     public var id: String

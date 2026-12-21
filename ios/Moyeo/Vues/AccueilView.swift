@@ -15,7 +15,15 @@ struct AccueilView: View {
     var body: some View {
         NavigationStack {
             Page {
-                MoyenneView()
+                if magasin.demo {
+                    Label("Mode démo : données fictives", systemImage: "sparkles")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.accent)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Color.accent.opacity(0.12), in: .capsule)
+                        .frame(maxWidth: .infinity)
+                }
+                MoyenneView().apparition()
+                MaintenantView(fiche: $fiche).apparition(1)
                 aVenir
                 devoirs
                 dernieresNotes
@@ -34,9 +42,9 @@ struct AccueilView: View {
                             .pickerStyle(.inline)
                         }
                         Button("Exporter en CSV", systemImage: "square.and.arrow.up") {
-                            Task { csv = await magasin.exporterCSV() }
+                            csv = magasin.exporterCSV()
                         }
-                    } label: { Label("Options des notes", systemImage: "ellipsis.circle") }
+                    } label: { Label("Options des notes", systemImage: "ellipsis") }
                 }
             }
             .refreshable { await magasin.rafraichir(manuel: true) }
@@ -71,7 +79,8 @@ struct AccueilView: View {
                 Vide(texte: "Rien à rendre cette semaine.", icone: "checkmark.circle")
             } else {
                 ForEach(jours) { JourneeDevoirs(journee: $0, maximum: 3, fiche: $fiche) }
-                Button("Voir tous les devoirs") { navigation.onglet = .devoirs }.font(.subheadline.weight(.medium))
+                Button("Voir tous les devoirs") { withAnimation { navigation.onglet = .devoirs } }
+                    .font(.subheadline.weight(.semibold)).boutonSecondaire()
             }
         }
     }
@@ -89,7 +98,8 @@ struct AccueilView: View {
                     Button {
                         if cachee { aReveler = .note(note) } else { fiche = .note(note) }
                     } label: {
-                        HStack {
+                        HStack(spacing: 12) {
+                            IconeMatiere(matiere: note.matiere)
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Text(note.matiere).font(.subheadline.bold())
@@ -108,14 +118,14 @@ struct AccueilView: View {
                             }
                             Spacer()
                             Text(cachee ? "?" : nombre(sur20(note)))
-                                .font(.title3.bold()).monospacedDigit()
+                                .font(.system(.title3, design: .rounded, weight: .bold)).monospacedDigit()
                                 .foregroundStyle(cachee ? Color.accent : .primary)
                             Text("/20").font(.caption).foregroundStyle(.secondary)
                         }
                         .multilineTextAlignment(.leading)
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(Pression())
                 }
             }
         }
@@ -189,13 +199,14 @@ private struct LigneMatiere: View {
 
     var body: some View {
         let valeurs = notes.compactMap(sur20)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                IconeMatiere(matiere: matiere)
                 Text(matiere).font(.subheadline.bold())
                 Spacer()
-                Text(nombre(moyenne)).font(.headline).monospacedDigit()
+                Text(nombre(moyenne)).font(.system(.title3, design: .rounded, weight: .bold)).monospacedDigit()
             }
-            ProgressView(value: min(20, max(0, moyenne)), total: 20)
+            Jauge(part: moyenne / 20, couleur: StyleMatiere(matiere).couleur)
             if valeurs.count > 1, let premier = valeurs.first, let dernier = valeurs.last {
                 let delta = dernier - premier
                 HStack {
@@ -215,6 +226,8 @@ private struct MoyenneView: View {
     @Environment(Magasin.self) private var magasin
     @State private var reglage = false
     @State private var objectif = ""
+    @State private var remplissage = 0.0
+    @State private var affichee = 0.0
 
     var body: some View {
         let generale = moyennes(magasin.notes).generale
@@ -228,7 +241,10 @@ private struct MoyenneView: View {
                     Text("Moyenne générale" + (magasin.periode.map { " · \($0.nom)" } ?? ""))
                         .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(nombre(generale)).font(.system(size: 50, weight: .bold)).monospacedDigit()
+                        Group {
+                            if generale == nil { Text("–") } else { NombreAnime(valeur: affichee) }
+                        }
+                            .font(.system(size: 56, weight: .bold, design: .rounded))
                             .lineLimit(1).minimumScaleFactor(0.5)
                         Text("/20").foregroundStyle(.secondary)
                     }
@@ -250,25 +266,29 @@ private struct MoyenneView: View {
                 } label: {
                     VStack(spacing: 6) {
                         ZStack {
-                            Circle().stroke(Color(.tertiarySystemFill), lineWidth: 8)
-                            Circle().trim(from: 0, to: part)
-                                .stroke(Color.accent, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                            Circle().stroke(Color.accent.opacity(0.15), lineWidth: 10)
+                            Circle().trim(from: 0, to: remplissage)
+                                .stroke(Color.accent.gradient, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                             Text("\(Int((part * 100).rounded())) %").font(.subheadline.bold()).foregroundStyle(Color.primary)
                         }
-                        .frame(width: 76, height: 76)
+                        .frame(width: 80, height: 80)
                         Text("Objectif \(nombre(magasin.prefs.objectif, decimales: 1))").font(.caption.weight(.medium))
                     }
                 }
+                .buttonStyle(Pression())
+                .foregroundStyle(Color.accent)
                 .accessibilityLabel("Objectif \(nombre(magasin.prefs.objectif, decimales: 1)) sur 20, atteint à \(Int((part * 100).rounded())) pour cent")
                 .accessibilityHint("Modifier l'objectif")
             }
             if points.count > 1 {
                 Chart(points.indices, id: \.self) { i in
                     AreaMark(x: .value("Note", i), y: .value("Moyenne", points[i]))
-                        .foregroundStyle(.linearGradient(colors: [.accent.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.monotone)
+                        .foregroundStyle(.linearGradient(colors: [.accent.opacity(0.3), .clear], startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("Note", i), y: .value("Moyenne", points[i]))
-                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .interpolationMethod(.monotone)
+                        .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
                     if i == points.count - 1 {
                         PointMark(x: .value("Note", i), y: .value("Moyenne", points[i]))
                     }
@@ -282,6 +302,8 @@ private struct MoyenneView: View {
             }
         }
         .carte()
+        .onAppear { animer(generale, part) }
+        .onChange(of: [generale ?? 0, part]) { animer(generale, part) }
         .alert("Objectif de moyenne", isPresented: $reglage) {
             TextField("14", text: $objectif).keyboardType(.decimalPad)
             Button("Enregistrer") {
@@ -289,5 +311,50 @@ private struct MoyenneView: View {
             }
             Button("Annuler", role: .cancel) {}
         } message: { Text("Entre 0,5 et 20.") }
+    }
+
+    private func animer(_ generale: Double?, _ part: Double) {
+        withAnimation(.spring(duration: 1.1, bounce: 0.1)) {
+            affichee = generale ?? 0
+            remplissage = part
+        }
+    }
+}
+
+/// Le cours du moment, ou le prochain de la journée.
+private struct MaintenantView: View {
+    @Environment(Magasin.self) private var magasin
+    @Binding var fiche: Fiche?
+
+    var body: some View {
+        TimelineView(.everyMinute) { contexte in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: contexte.date)
+            let maintenant = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+            if let p = prochainCours(magasin.cours, jour: Jour.iso(contexte.date), maintenant: maintenant) {
+                Button { fiche = .cours(p.cours) } label: {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 12) {
+                            IconeMatiere(matiere: p.cours.matiere, taille: 48)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.avancement == nil ? "Prochain cours" : "En ce moment")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                Text(p.cours.matiere).font(.system(.headline, design: .rounded))
+                                Text([heure(p.cours.debut) + " – " + heure(p.cours.fin), p.cours.salle].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Pastille(texte: (p.avancement == nil ? "dans " : "reste ") + delai(p.reste), genre: .accent)
+                        }
+                        if let part = p.avancement { Jauge(part: part, couleur: StyleMatiere(p.cours.matiere).couleur) }
+                    }
+                    .carte()
+                }
+                .buttonStyle(Pression())
+            }
+        }
+    }
+
+    private func delai(_ m: Int) -> String {
+        m < 60 ? "\(m) min" : "\(m / 60) h \(String(format: "%02d", m % 60))"
     }
 }

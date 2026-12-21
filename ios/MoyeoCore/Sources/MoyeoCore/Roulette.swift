@@ -43,3 +43,15 @@ public func bandeRoulette<G: RandomNumberGenerator>(_ n: Note, taille: Int = 26,
     let valeurs = (0..<taille).map { $0 == index ? cible : pool.randomElement(using: &hasard) ?? cible }
     return Bande(valeurs: valeurs, cible: cible, index: index)
 }
+
+/// Mouvement de la roulette : lancée vite, elle ralentit jusqu'à s'arrêter.
+public enum Elan {
+    public static let duree = 13.0
+    static let puissance = 2.8
+
+    /// Position en cartes, entre 0 et `cible`, après `temps` secondes.
+    public static func position(_ temps: Double, cible: Double) -> Double {
+        let t = min(1, max(0, temps / duree))
+        return cible * (1 - pow(1 - t, puissance))
+    }
+}

@@ -169,3 +169,22 @@ public func quiEstLibre(_ amis: [AmiEmploi], jour: String, debut: Int, fin: Int)
             libre: creneaux == [Creneau(debut: debut, fin: fin)])
     }
 }
+
+public struct ProchainCours: Equatable, Sendable {
+    public var cours: Cours
+    /// Part écoulée si le cours a commencé.
+    public var avancement: Double?
+    /// Minutes avant le début, ou avant la fin s'il a commencé.
+    public var reste: Int
+}
+
+/// Cours en cours, ou à défaut le suivant de la journée.
+public func prochainCours(_ cours: [Cours], jour: String, maintenant: Int) -> ProchainCours? {
+    let restants = cours.filter { $0.jour == jour && !$0.annule && minutes($0.fin) > maintenant }
+        .sorted { $0.debut < $1.debut }
+    guard let c = restants.first else { return nil }
+    let (debut, fin) = (minutes(c.debut), minutes(c.fin))
+    guard debut <= maintenant else { return ProchainCours(cours: c, avancement: nil, reste: debut - maintenant) }
+    return ProchainCours(
+        cours: c, avancement: Double(maintenant - debut) / Double(max(1, fin - debut)), reste: fin - maintenant)
+}

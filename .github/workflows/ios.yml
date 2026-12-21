@@ -11,6 +11,10 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Liquid Glass demande le SDK d'iOS 26.
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+
 jobs:
   ipa:
     # Fichier non signé, à installer depuis Windows : voir ios/README.md.
@@ -38,6 +42,12 @@ jobs:
           if-no-files-found: error
 
   application:
+    # iOS 26 a le Liquid Glass, iOS 18 notre barre flottante : on teste les deux.
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: ["18.6", "26.2"]
+    name: application (iOS ${{ matrix.ios }})
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -59,12 +69,30 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 16"))][0].udid')
+          id=$(xcrun simctl list devices available -j | jq -r --arg v "iOS-$(echo ${{ matrix.ios }} | tr . -)" '[.devices | to_entries[] | select(.key | endswith($v)) | .value[] | select(.name == "iPhone 16 Pro")][0].udid')
           xcodebuild test -project Moyeo.xcodeproj -scheme Moyeo \
             -destination "id=$id" -resultBundlePath Resultat.xcresult \
             CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning:|Test Case|\*\*|Executed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: resultat-ios
+          name: resultat-ios-${{ matrix.ios }}
           path: ios/Resultat.xcresult
+      - name: Captures dans le journal (temporaire)
+        if: always()
+        working-directory: ios
+        run: |
+          xcrun xcresulttool export attachments --path Resultat.xcresult --output-path captures
+          python - <<'PY'
+          import base64, json, pathlib, subprocess
+          for test in json.load(open("captures/manifest.json")):
+              for a in test["attachments"]:
+                  nom = a["suggestedHumanReadableName"].split("_")[0]
+                  src = pathlib.Path("captures", a["exportedFileName"])
+                  if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".heic"):
+                      continue
+                  subprocess.run(["sips", "-Z", "1100", "-s", "format", "jpeg", "-s", "formatOptions", "65", src, "--out", "x.jpg"], check=True, capture_output=True)
+                  b = base64.b64encode(open("x.jpg", "rb").read()).decode()
+                  for i in range(0, len(b), 4000):
+                      print(f"IMG|{nom}|{b[i:i+4000]}")
+          PY

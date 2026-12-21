@@ -16,12 +16,24 @@ struct FicheView: View {
 
     var body: some View {
         NavigationStack {
-            List { contenu }
-                .navigationTitle(titre)
+            List {
+                Section {
+                    VStack(spacing: 10) {
+                        IconeMatiere(matiere: titre, taille: 64)
+                        Text(titre).font(.system(.title2, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .listRowBackground(Color.clear)
+                contenu
+            }
+                .scrollContentBackground(.hidden)
+                .navigationTitle("")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Fermer") { fermer() } }
         }
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private var titre: String {
@@ -65,7 +77,7 @@ struct FicheView: View {
             LabeledContent("Statut", value: c.annule ? "Annulé" : "Confirmé")
         case .note(let n):
             Section {
-                (Text(nombre(sur20(n))).font(.system(size: 46, weight: .bold)) + Text(" /20").foregroundStyle(.secondary))
+                (Text(nombre(sur20(n))).font(.system(size: 54, weight: .bold, design: .rounded)) + Text(" /20").foregroundStyle(.secondary))
                     .frame(maxWidth: .infinity)
             }
             Section {

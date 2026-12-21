@@ -35,6 +35,7 @@ final class Magasin {
     @ObservationIgnored private var minuteur: Task<Void, Never>?
     @ObservationIgnored private var dernierRafraichissement = Date.distantPast
     @ObservationIgnored private var demandeAmis = 0
+    @ObservationIgnored private var chargeLe: [String: Date] = [:]
     @ObservationIgnored private var finDevoirs: String?
 
     var connecte: Bool { phase == .application && !demo }
@@ -239,7 +240,7 @@ final class Magasin {
     }
 
     func retourAuPremierPlan() async {
-        guard connecte, Date().timeIntervalSince(dernierRafraichissement) > 60 else { return }
+        guard connecte, Date().timeIntervalSince(dernierRafraichissement) > 300 else { return }
         await rafraichir()
     }
 
@@ -295,16 +296,25 @@ final class Magasin {
         } catch { signaler(error, "Emplois des amis indisponibles") }
     }
 
-    func chargerVieScolaire() async {
-        guard let api, !demo else { return }
-        await tenter("Absences indisponibles") { vieScolaire = try await api.absences() }
+    func chargerVieScolaire(force: Bool = false) async {
+        guard let api, !demo, force || vieScolaire == nil || perime("absences") else { return }
+        await tenter("Absences indisponibles") {
+            vieScolaire = try await api.absences()
+            chargeLe["absences"] = Date()
+        }
     }
 
-    func chargerClassement() async {
-        guard let api, !demo else { return }
+    /// Vrai si la donnée date de plus de 10 minutes : inutile de redemander avant.
+    private func perime(_ cle: String) -> Bool {
+        Date().timeIntervalSince(chargeLe[cle] ?? .distantPast) > 600
+    }
+
+    func chargerClassement(force: Bool = false) async {
+        guard let api, !demo, force || classement == nil || perime("classement") else { return }
         let base = Jour.aujourdhui()
         await tenter("Classement indisponible") {
             classement = try await api.classement(base, Jour.ajouter(base, 14))
+            chargeLe["classement"] = Date()
         }
     }
 
@@ -345,19 +355,16 @@ final class Magasin {
         Task { try? await api.reveler([marque]) }
     }
 
-    func exporterCSV() async -> URL? {
-        guard let api, !demo else {
-            toast = "L'export nécessite une vraie connexion PRONOTE"
+    /// Construit sur l'iPhone, avec la période affichée.
+    func exporterCSV() -> URL? {
+        let url = URL.temporaryDirectory.appending(path: "moyeo-notes.csv")
+        do {
+            try csvNotes(notes).write(to: url, options: [.atomic, .completeFileProtection])
+            return url
+        } catch {
+            signaler(error, "Export impossible")
             return nil
         }
-        var fichier: URL?
-        await tenter("Export impossible") {
-            let donnees = try await api.notesCSV()
-            let url = URL.temporaryDirectory.appending(path: "moyeo-notes.csv")
-            try donnees.write(to: url, options: [.atomic, .completeFileProtection])
-            fichier = url
-        }
-        return fichier
     }
 
     // MARK: Partage
@@ -399,6 +406,7 @@ final class Magasin {
         return await tenter("Ajout impossible") {
             let ami = try await api.ajouterAmi(code: code, notes: notes)
             amisCours = []
+            chargeLe["classement"] = nil
             toast = "\(ami.libelle) ajouté"
             amis = try await api.amis()
         }
@@ -409,6 +417,7 @@ final class Magasin {
         await tenter("Modification impossible") {
             try await api.modifierAmi(ami.id, notes: !ami.notes)
             amis = try await api.amis()
+            chargeLe["classement"] = nil
         }
     }
 
@@ -418,6 +427,7 @@ final class Magasin {
             try await api.supprimerAmi(ami.id)
             amis.removeAll { $0.id == ami.id }
             amisCours.removeAll { $0.id == ami.id }
+            chargeLe["classement"] = nil
             toast = "Ami retiré"
         }
     }

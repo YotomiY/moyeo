@@ -16,20 +16,26 @@ struct BienvenueView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Marque(taille: 72)
-                        Text("Moyeo").font(.largeTitle.bold())
+                        Marque(taille: 84)
+                        Text("Moyeo").font(.system(size: 44, weight: .bold, design: .rounded))
                         Text("Tes notes, ton emploi du temps et tes devoirs réunis dans une application rapide, lisible et sans publicité.")
                             .foregroundStyle(.secondary)
                     }
-                    VStack(alignment: .leading, spacing: 20) {
-                        ForEach(atouts, id: \.1) { icone, titre, texte in
+                    .apparition()
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(Array(atouts.enumerated()), id: \.offset) { rang, atout in
+                            let (icone, titre, texte) = atout
                             HStack(alignment: .top, spacing: 14) {
-                                Image(systemName: icone).font(.title3).foregroundStyle(Color.accent).frame(width: 32)
+                                Image(systemName: icone).font(.title3.weight(.semibold)).foregroundStyle(Color.accent)
+                                    .frame(width: 46, height: 46)
+                                    .background(Color.accent.opacity(0.14), in: .rect(cornerRadius: 16, style: .continuous))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(titre).font(.headline)
                                     Text(texte).font(.subheadline).foregroundStyle(.secondary)
                                 }
                             }
+                            .carte()
+                            .apparition(rang + 1)
                         }
                     }
                 }
@@ -37,24 +43,23 @@ struct BienvenueView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .background(Color.fond)
+            .background { Fond(anime: true) }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 10) {
                     NavigationLink { ConnexionView() } label: {
                         Text("Se connecter").fontWeight(.semibold).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .boutonPrincipal()
                     Button { magasin.demarrerDemo() } label: {
                         Text("Essayer la démo").fontWeight(.semibold).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .boutonSecondaire()
                 }
                 .controlSize(.large)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
-                .background(.bar)
             }
         }
     }
@@ -100,19 +105,24 @@ struct ConnexionView: View {
             }
             Section {
                 Button(action: connecter) {
-                    HStack {
-                        Text(enCours ? "Connexion…" : "Se connecter").fontWeight(.semibold)
-                        Spacer()
+                    HStack(spacing: 8) {
                         if enCours { ProgressView() }
+                        Text(enCours ? "Connexion…" : "Se connecter").fontWeight(.semibold)
                     }
+                    .frame(maxWidth: .infinity)
                 }
+                .boutonPrincipal()
+                .controlSize(.large)
                 .disabled(!complet || enCours)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             } footer: {
                 if let erreur { Text(erreur).foregroundStyle(.red) } else {
                     Text("Tes identifiants sont envoyés à ton serveur Moyeo, qui les conserve chiffrés. L'iPhone ne garde pas ton mot de passe.")
                 }
             }
         }
+        .fondMoyeo()
         .navigationTitle("Se connecter")
         .navigationBarTitleDisplayMode(.inline)
     }
