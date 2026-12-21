@@ -56,10 +56,11 @@ final class ParcoursTests: XCTestCase {
         capture("06-amis")
 
         onglet("Plus")
-        for (lien, attendu) in [("Classement", "Démo (toi)"), ("Absences", "Maladie"), ("Réglages", "Démo")] {
+        for (lien, attendu) in [("Classement", "Démo (toi)"), ("Absences", "Maladie"), ("Réglages", "Apparence")] {
             app.buttons[lien].firstMatch.tap()
-            voir(attendu)
+            _ = app.staticTexts[attendu].firstMatch.waitForExistence(timeout: 5)
             capture("07-\(lien.lowercased())")
+            voir(attendu)
             app.navigationBars.buttons.firstMatch.tap()
         }
     }
@@ -98,8 +99,10 @@ final class ParcoursTests: XCTestCase {
         note.tap()
         note.typeText("20")
         app.buttons["Ajouter"].tap()
-        voir("Notes imaginaires")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         capture("10-simulateur")
+        app.swipeUp()
+        voir("Avant → après")
     }
 
     /// Vraie connexion à `serveur-factice.py`, puis relance : la session doit tenir.

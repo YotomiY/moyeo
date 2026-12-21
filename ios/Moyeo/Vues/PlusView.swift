@@ -26,6 +26,7 @@ struct SimulateurView: View {
     @State private var note = ""
     @State private var coef = "1"
     @State private var message: String?
+    @FocusState private var saisie: Bool
 
     var body: some View {
         @Bindable var magasin = magasin
@@ -41,10 +42,10 @@ struct SimulateurView: View {
                         ForEach(avant.matieres, id: \.self) { Text($0).tag($0) }
                     }
                     LabeledContent("Note /20") {
-                        TextField("15", text: $note).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        TextField("15", text: $note).focused($saisie).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
                     LabeledContent("Coefficient") {
-                        TextField("1", text: $coef).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        TextField("1", text: $coef).focused($saisie).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
                     Button("Ajouter") { ajouter(matiere) }
                     Button("Quelle note viser ?") { viser(matiere) }
@@ -81,6 +82,7 @@ struct SimulateurView: View {
     }
 
     private func ajouter(_ matiere: String) {
+        saisie = false
         guard let n = lireNombre(note), (0...20).contains(n), let c = lireNombre(coef), c > 0 else {
             message = "Indique une note entre 0 et 20 et un coefficient positif."
             return
@@ -91,6 +93,7 @@ struct SimulateurView: View {
     }
 
     private func viser(_ matiere: String) {
+        saisie = false
         guard let c = lireNombre(coef), c > 0 else { return message = "Indique un coefficient positif." }
         let cible = noteCible(
             magasin.notes + magasin.simulees, matiere: matiere, coef: c, objectif: magasin.prefs.objectif)
