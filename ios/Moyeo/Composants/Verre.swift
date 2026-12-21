@@ -34,10 +34,6 @@ extension View {
     @ViewBuilder func sansBarreSysteme() -> some View {
         if #available(iOS 26, *) { self } else { toolbar(.hidden, for: .tabBar) }
     }
-
-    @ViewBuilder func barreQuiSeReplie() -> some View {
-        if #available(iOS 26, *) { tabBarMinimizeBehavior(.onScrollDown) } else { self }
-    }
 }
 
 /// Barre d'onglets flottante pour iOS 17 et 18.

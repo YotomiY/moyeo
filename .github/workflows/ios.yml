@@ -78,21 +78,3 @@ jobs:
         with:
           name: resultat-ios-${{ matrix.ios }}
           path: ios/Resultat.xcresult
-      - name: Captures dans le journal (temporaire)
-        if: always()
-        working-directory: ios
-        run: |
-          xcrun xcresulttool export attachments --path Resultat.xcresult --output-path captures
-          python - <<'PY'
-          import base64, json, pathlib, subprocess
-          for test in json.load(open("captures/manifest.json")):
-              for a in test["attachments"]:
-                  nom = a["suggestedHumanReadableName"].split("_")[0]
-                  src = pathlib.Path("captures", a["exportedFileName"])
-                  if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".heic"):
-                      continue
-                  subprocess.run(["sips", "-Z", "1100", "-s", "format", "jpeg", "-s", "formatOptions", "65", src, "--out", "x.jpg"], check=True, capture_output=True)
-                  b = base64.b64encode(open("x.jpg", "rb").read()).decode()
-                  for i in range(0, len(b), 4000):
-                      print(f"IMG|{nom}|{b[i:i+4000]}")
-          PY

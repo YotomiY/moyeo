@@ -44,7 +44,7 @@ private struct Onglets: View {
         @Bindable var navigation = navigation
         if #available(iOS 26, *) {
             // Barre flottante en Liquid Glass fournie par le système.
-            onglets($navigation.onglet).barreQuiSeReplie()
+            onglets($navigation.onglet)
         } else {
             onglets($navigation.onglet)
                 .contentMargins(.bottom, 84, for: .scrollContent)
