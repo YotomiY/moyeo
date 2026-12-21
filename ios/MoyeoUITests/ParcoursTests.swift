@@ -20,7 +20,12 @@ final class ParcoursTests: XCTestCase {
     }
 
     private func voir(_ texte: String, _ delai: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(app.staticTexts[texte].firstMatch.waitForExistence(timeout: delai), "« \(texte) » absent", file: file, line: line)
+        XCTAssertTrue(element(texte).waitForExistence(timeout: delai), "« \(texte) » absent", file: file, line: line)
+    }
+
+    /// Sans tenir compte de la casse : iOS met les titres de section en capitales.
+    private func element(_ texte: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", texte)).firstMatch
     }
 
     private func onglet(_ nom: String) { app.tabBars.buttons[nom].tap() }
@@ -35,6 +40,9 @@ final class ParcoursTests: XCTestCase {
 
     func testOnglets() {
         ouvrirDemo()
+        // Le bandeau de la démo ne doit pas recouvrir la barre de navigation.
+        XCTAssertGreaterThanOrEqual(
+            app.navigationBars.firstMatch.frame.minY, element("Mode démo : données fictives").frame.maxY)
         capture("02-accueil")
 
         onglet("Planning")
@@ -58,10 +66,10 @@ final class ParcoursTests: XCTestCase {
         onglet("Plus")
         for (lien, attendu) in [("Classement", "Démo (toi)"), ("Absences", "Maladie"), ("Réglages", "Apparence")] {
             app.buttons[lien].firstMatch.tap()
-            _ = app.staticTexts[attendu].firstMatch.waitForExistence(timeout: 5)
+            _ = element(attendu).waitForExistence(timeout: 5)
             capture("07-\(lien.lowercased())")
             voir(attendu)
-            app.navigationBars.buttons.firstMatch.tap()
+            app.navigationBars[lien].buttons["Plus"].tap()
         }
     }
 
@@ -101,7 +109,6 @@ final class ParcoursTests: XCTestCase {
         app.buttons["Ajouter"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         capture("10-simulateur")
-        app.swipeUp()
         voir("Avant → après")
     }
 

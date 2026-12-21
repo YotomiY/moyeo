@@ -20,14 +20,18 @@ struct RacineView: View {
             case .accueil:
                 BienvenueView()
             case .application:
-                TabView(selection: $navigation.onglet) {
-                    AccueilView().tabItem { Label("Accueil", systemImage: "house") }.tag(Onglet.accueil)
-                    PlanningView().tabItem { Label("Planning", systemImage: "calendar") }.tag(Onglet.planning)
-                    DevoirsView().tabItem { Label("Devoirs", systemImage: "book.closed") }.tag(Onglet.devoirs)
-                    PartageView().tabItem { Label("Amis", systemImage: "person.2") }.tag(Onglet.amis)
-                    PlusView().tabItem { Label("Plus", systemImage: "ellipsis") }.tag(Onglet.plus)
+                // Au-dessus des onglets, et non en surimpression : le bandeau
+                // masquerait le bouton de retour et les menus.
+                VStack(spacing: 0) {
+                    bandeau
+                    TabView(selection: $navigation.onglet) {
+                        AccueilView().tabItem { Label("Accueil", systemImage: "house") }.tag(Onglet.accueil)
+                        PlanningView().tabItem { Label("Planning", systemImage: "calendar") }.tag(Onglet.planning)
+                        DevoirsView().tabItem { Label("Devoirs", systemImage: "book.closed") }.tag(Onglet.devoirs)
+                        PartageView().tabItem { Label("Amis", systemImage: "person.2") }.tag(Onglet.amis)
+                        PlusView().tabItem { Label("Plus", systemImage: "ellipsis") }.tag(Onglet.plus)
+                    }
                 }
-                .safeAreaInset(edge: .top, spacing: 0) { bandeau }
             }
         }
         .task { await magasin.demarrer() }
