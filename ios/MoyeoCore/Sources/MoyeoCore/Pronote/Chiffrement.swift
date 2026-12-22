@@ -20,7 +20,11 @@ struct Chiffrement {
 
     #if canImport(CommonCrypto)
     func chiffrer(_ d: Data) -> Data { aes(d, CCOperation(kCCEncrypt)) ?? Data() }
-    func dechiffrer(_ d: Data) -> Data? { aes(d, CCOperation(kCCDecrypt)) }
+    func dechiffrer(_ d: Data) -> Data? {
+        // CommonCrypto accepte sans erreur des données tronquées.
+        guard !d.isEmpty, d.count % kCCBlockSizeAES128 == 0 else { return nil }
+        return aes(d, CCOperation(kCCDecrypt))
+    }
 
     private func aes(_ d: Data, _ sens: CCOperation) -> Data? {
         let (entree, k, v) = ([UInt8](d), [UInt8](cle), [UInt8](iv))
