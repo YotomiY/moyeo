@@ -17,6 +17,7 @@ import secrets
 import threading
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 
 from Crypto.Cipher import AES
 from Crypto.Util import Padding
@@ -274,7 +275,16 @@ class Pronote:
             return reponse
 
 
-def lancer(port: int = 0, **options) -> tuple[Pronote, ThreadingHTTPServer]:
+class Serveur(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        # HTTPServer cherche ici le nom de la machine, ce qui peut bloquer sur macOS.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+def lancer(port: int = 0, hote: str = "127.0.0.1", **options) -> tuple[Pronote, ThreadingHTTPServer]:
     pronote = Pronote(**options)
 
     class Gestionnaire(BaseHTTPRequestHandler):
@@ -309,7 +319,6 @@ def lancer(port: int = 0, **options) -> tuple[Pronote, ThreadingHTTPServer]:
         def log_message(self, *_) -> None:
             pass
 
-    serveur = ThreadingHTTPServer(("0.0.0.0", port), Gestionnaire)
-    serveur.daemon_threads = True
+    serveur = Serveur((hote, port), Gestionnaire)
     threading.Thread(target=serveur.serve_forever, daemon=True).start()
     return pronote, serveur

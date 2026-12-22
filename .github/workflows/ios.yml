@@ -59,8 +59,8 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Lancer Moyeo avec un PRONOTE simulé
         run: |
-          nohup python ios/serveur-factice.py > serveur.log 2>&1 &
-          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8765/api/v1/sante
+          nohup python -u ios/serveur-factice.py > serveur.log 2>&1 &
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8765/api/v1/sante || { cat serveur.log; exit 1; }
       - name: Tester la logique et le client de l'API
         env:
           MOYEO_TEST_SERVEUR: 127.0.0.1:8765

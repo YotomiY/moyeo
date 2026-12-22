@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 
 extension ErreurAPI {
-    static let inattendue = ErreurAPI("Réponse inattendue de PRONOTE. Une mise à jour a pu changer son fonctionnement.", statut: 502)
+    public static let inattendue = ErreurAPI("Réponse inattendue de PRONOTE. Une mise à jour a pu changer son fonctionnement.", statut: 502)
     public static let refusee = ErreurAPI("Identifiants refusés par PRONOTE.", statut: 401)
 }
 

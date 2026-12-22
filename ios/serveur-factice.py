@@ -61,10 +61,10 @@ def main() -> None:
         config.SECRET = config.DONNEES / "secret.key"
         config.ADMIN_FICHIER = config.DONNEES / "admin.key"
         pronotepy.Client = _client
-        pronote_factice.lancer(PORT_PRONOTE)
+        pronote_factice.lancer(PORT_PRONOTE, args.host)
         # Sans chiffrement ni compression, comme les PRONOTE plus anciens.
-        pronote_factice.lancer(PORT_PRONOTE + 1, chiffre=False, compresse=False)
-        pronote_factice.lancer(PORT_PRONOTE + 2, compresse=False)
+        pronote_factice.lancer(PORT_PRONOTE + 1, args.host, chiffre=False, compresse=False)
+        pronote_factice.lancer(PORT_PRONOTE + 2, args.host, compresse=False)
 
         from moyeo.server import create_app
 
