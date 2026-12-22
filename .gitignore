@@ -32,6 +32,7 @@ Thumbs.db
 
 # Xcode et Swift
 .build/
+ios/MoyeoCore/Package.resolved
 .swiftpm/
 DerivedData/
 xcuserdata/

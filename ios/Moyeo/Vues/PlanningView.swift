@@ -45,13 +45,13 @@ struct PlanningView: View {
                     if jour != Jour.aujourdhui() {
                         Button("Aujourd'hui") { jour = Jour.aujourdhui() }
                     }
-                    Menu {
+                    if magasin.demo || magasin.serveur != nil { Menu {
                         Picker("Affichage des amis", selection: modeAmis) {
                             Text("Moi seul").tag(ModeAmis.seul)
                             Text("Côte à côte").tag(ModeAmis.parallele)
                             Text("Au clic").tag(ModeAmis.clic)
                         }
-                    } label: { Label("Affichage des amis", systemImage: "person.2") }
+                    } label: { Label("Affichage des amis", systemImage: "person.2") } }
                 }
             }
             .task(id: jour) {

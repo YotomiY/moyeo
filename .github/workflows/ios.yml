@@ -70,9 +70,10 @@ jobs:
         run: |
           set -o pipefail
           id=$(xcrun simctl list devices available -j | jq -r --arg v "iOS-$(echo ${{ matrix.ios }} | tr . -)" '[.devices | to_entries[] | select(.key | endswith($v)) | .value[] | select(.name == "iPhone 16 Pro")][0].udid')
+          # Signature locale : sans elle, iOS refuse l'accès au trousseau.
           xcodebuild test -project Moyeo.xcodeproj -scheme Moyeo \
             -destination "id=$id" -resultBundlePath Resultat.xcresult \
-            CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning:|Test Case|\*\*|Executed"
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual | grep -E "error:|warning:|Test Case|\*\*|Executed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

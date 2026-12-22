@@ -142,24 +142,44 @@ final class ParcoursTests: XCTestCase {
         voir("Avant → après")
     }
 
-    /// Vraie connexion à `serveur-factice.py`, puis relance : la session doit tenir.
+    /// Vraie connexion à `serveur-factice.py` : PRONOTE en direct, relance, puis
+    /// ajout du serveur Moyeo.
     func testConnexion() async throws {
         let sante = URL(string: "http://127.0.0.1:8765/api/v1/sante")!
         guard (try? await URLSession.shared.data(from: sante)) != nil else { throw XCTSkip("serveur-factice.py n'est pas lancé") }
+        app.terminate()
+        app.launchArguments += ["-url-pronote", "http://127.0.0.1:8766/pronote/eleve.html"]
+        app.launch()
 
         app.buttons["Se connecter"].tap()
-        let serveur = app.textFields["Adresse du serveur Moyeo"]
-        XCTAssertTrue(serveur.waitForExistence(timeout: 5))
-        remplir(serveur, "127.0.0.1:8765")
+        XCTAssertTrue(app.textFields["Identifiant"].waitForExistence(timeout: 5))
+        capture("10-connexion")
         remplir(app.textFields["Identifiant"], "lea")
-        remplir(app.secureTextFields["Mot de passe"], "secret\n")
+        remplir(app.secureTextFields["Mot de passe"], "faux\n")
+        voir("Identifiants refusés par PRONOTE.", 20)
+        remplir(app.secureTextFields["Mot de passe"], String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "secret\n")
         voir("Évaluations à venir", 20)
         voir("Lea")
         capture("11-connecte")
+        onglet("Amis")
+        voir("Serveur Moyeo requis")
+        capture("12-sans-serveur")
 
+        // Le trousseau suffit pour revenir.
         app.terminate()
         app.launch()
         voir("Évaluations à venir", 20)
+
+        onglet("Amis")
+        app.buttons["Ajouter mon serveur"].tap()
+        let serveur = app.textFields["Adresse du serveur Moyeo"]
+        XCTAssertTrue(serveur.waitForExistence(timeout: 5))
+        remplir(app.secureTextFields["Mot de passe"], "secret")
+        remplir(serveur, "127.0.0.1:8765\n")
+        let valider = app.buttons.matching(identifier: "valider-connexion").firstMatch
+        for _ in 0..<3 where !valider.isHittable { app.swipeUp() }
+        valider.tap()
+        XCTAssertTrue(app.buttons["Créer un code"].waitForExistence(timeout: 20))
 
         onglet("Amis")
         app.buttons["Créer un code"].tap()

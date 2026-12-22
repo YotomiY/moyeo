@@ -30,8 +30,8 @@ Options utiles : `--host 0.0.0.0` (accès depuis le téléphone sur le même Wi-
 
 ## Application iOS
 
-Une application native SwiftUI se trouve dans `ios/`. Elle se connecte à ce
-serveur : voir [ios/README.md](ios/README.md).
+Une application native SwiftUI se trouve dans `ios/`. Elle se connecte
+directement à PRONOTE ; ce serveur y est facultatif : voir [ios/README.md](ios/README.md).
 
 ## Tests
 

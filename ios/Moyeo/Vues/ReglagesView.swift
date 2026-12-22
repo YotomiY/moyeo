@@ -9,6 +9,7 @@ struct ReglagesView: View {
     @State private var autorisation = UNAuthorizationStatus.notDetermined
     @State private var actualisation = UIBackgroundRefreshStatus.available
     @State private var confirmation = false
+    @State private var connexion = false
 
     var body: some View {
         List {
@@ -38,13 +39,19 @@ struct ReglagesView: View {
             } header: { Text("Notifications") } footer: {
                 Text("L'iPhone choisit quand vérifier tes notes en arrière-plan : l'alerte peut arriver avec du retard, et s'arrête si tu fermes l'application de force.")
             }
-            Section("Serveur") {
+            Section {
                 if magasin.demo {
                     LabeledContent("Mode", value: "Démo")
                 } else {
-                    LabeledContent("Adresse", value: Stockage.serveur?.host() ?? "–")
                     LabeledContent("Élève", value: magasin.eleve)
-                    NavigationLink("Administration") { AdminView() }
+                    LabeledContent("PRONOTE", value: magasin.pronote == nil ? "Par le serveur" : "En direct")
+                    LabeledContent("Serveur Moyeo", value: magasin.serveur?.host() ?? "Aucun")
+                    Button(magasin.pronote == nil ? "Passer en connexion directe" : "Modifier la connexion") { connexion = true }
+                    if magasin.serveur != nil { NavigationLink("Administration") { AdminView() } }
+                }
+            } header: { Text("Connexion") } footer: {
+                if !magasin.demo && magasin.serveur == nil {
+                    Text("Ajoute un serveur Moyeo pour retrouver tes amis et le classement.")
                 }
             }
             Section {
@@ -53,12 +60,16 @@ struct ReglagesView: View {
                     Button("Supprimer mes données", role: .destructive) { confirmation = true }
                 }
             } footer: {
-                if !magasin.demo { Text("La suppression efface du serveur ton compte, tes partages, tes amis et tes abonnements.") }
+                if !magasin.demo { Text(
+                        magasin.serveur == nil
+                            ? "Tout est sur cet iPhone : rien d'autre à effacer."
+                            : "La suppression efface du serveur ton compte, tes partages, tes amis et tes abonnements.") }
             }
         }
         .fondMoyeo()
         .navigationTitle("Réglages")
         .task(id: phase) { await relire() }
+        .sheet(isPresented: $connexion) { NavigationStack { ConnexionView() } }
         .alert("Supprimer toutes tes données Moyeo ?", isPresented: $confirmation) {
             Button("Supprimer", role: .destructive) { Task { await magasin.supprimerCompte() } }
             Button("Annuler", role: .cancel) {}

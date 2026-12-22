@@ -39,7 +39,12 @@ final class Magasin {
     @ObservationIgnored private var finDevoirs: String?
 
     var connecte: Bool { phase == .application && !demo }
-    var api: ClientAPI? { Stockage.serveur.map { ClientAPI(serveur: $0) } }
+    /// Serveur Moyeo, facultatif : amis, classement et version web.
+    private(set) var serveur = Stockage.serveur
+    /// Connexion directe à PRONOTE.
+    private(set) var pronote: ClientPronote?
+    var api: ClientAPI? { serveur.map { ClientAPI(serveur: $0) } }
+    private var source: Source { Source(pronote: pronote, serveur: api) }
 
     func fait(_ d: Devoir) -> Bool { faits[d.cle] ?? d.fait }
     func verrouillee(_ n: Note) -> Bool { estVerrouillee(n, revelees: revelees) }
@@ -48,9 +53,20 @@ final class Magasin {
 
     func demarrer() async {
         guard phase == .demarrage else { return }
+        // Le trousseau survit à la suppression de l'application : une nouvelle
+        // installation repart de zéro.
+        if !Stockage.installee {
+            Trousseau.effacer()
+            Stockage.installee = true
+        }
+        if let identifiants = Trousseau.lire(), let client = ClientPronote(identifiants) {
+            pronote = client
+            await demarrerDirect(client)
+            return
+        }
         guard let api else { return phase = .accueil }
         do {
-            try await ouvrir(api.sessionCourante())
+            try await ouvrir(api.sessionCourante().eleve)
         } catch let erreur as ErreurAPI where erreur.sessionExpiree {
             phase = .accueil
         } catch {
@@ -61,25 +77,72 @@ final class Magasin {
         }
     }
 
-    func connecter(serveur: URL, url: String, identifiant: String, mdp: String) async throws {
-        let api = ClientAPI(serveur: serveur)
-        // Vérifie que c'est bien un serveur Moyeo avant de lui confier un mot de passe.
-        _ = try await api.sante()
-        let session = try await api.connexion(url: url, identifiant: identifiant, mdp: mdp)
-        if session.eleve != eleve { viderDonnees() }
-        Stockage.serveur = serveur
-        Stockage.urlPronote = url
-        Stockage.identifiant = identifiant
-        demo = false
-        try await ouvrir(session)
+    /// Affiche tout de suite les dernières données, puis les met à jour.
+    private func demarrerDirect(_ client: ClientPronote) async {
+        if restaurerCache() {
+            liaison = .aJour
+            do { try await charger() } catch { signaler(error, "Actualisation impossible") }
+            return
+        }
+        do {
+            eleve = try await source.lire { _ in try await client.connecter().eleve }
+            try await ouvrir(eleve)
+        } catch {
+            phase = .accueil
+            toast = erreurLisible(error)
+        }
     }
 
-    private func ouvrir(_ session: SessionReponse) async throws {
-        eleve = session.eleve
+    /// Se connecte à PRONOTE depuis l'iPhone et, si une adresse est donnée, au
+    /// serveur Moyeo pour les amis.
+    func connecter(serveur: URL?, identifiants: IdentifiantsPronote, pin: String?) async throws {
+        guard let client = ClientPronote(identifiants), let page = adressePronote(identifiants.url) else {
+            throw ErreurAPI("L'adresse de PRONOTE n'est pas valide. Elle doit commencer par https://.", statut: 422)
+        }
+        var direct: (eleve: String, identifiants: IdentifiantsPronote)?
+        do { direct = try await client.connecter(pin: pin) } catch let erreur as ErreurAPI where erreur.protocole && serveur != nil {
+            // PRONOTE a changé : on passe par le serveur.
+        }
+        var parServeur: String?
+        if let serveur {
+            let api = ClientAPI(serveur: serveur)
+            do {
+                // Vérifie que c'est bien un serveur Moyeo avant de lui confier un mot de passe.
+                _ = try await api.sante()
+                parServeur = try await api.connexion(
+                    url: page.absoluteString, identifiant: identifiants.identifiant, mdp: identifiants.mdp).eleve
+            } catch let erreur as ErreurAPI {
+                guard direct != nil else { throw erreur }
+                throw ErreurAPI(
+                    "PRONOTE a accepté, mais pas le serveur Moyeo : \(erreur.message) Efface son adresse pour continuer sans lui.",
+                    statut: 503)
+            }
+        }
+        guard let nom = direct?.eleve ?? parServeur else { throw ErreurAPI.inattendue }
+
+        if nom != eleve || identifiants.identifiant != Stockage.identifiant { viderDonnees() }
+        Stockage.serveur = serveur
+        self.serveur = serveur
+        if serveur == nil { Stockage.effacerCookies() }
+        Stockage.urlPronote = page.absoluteString
+        Stockage.identifiant = identifiants.identifiant
+        Stockage.pronoteRefuse = false
+        Trousseau.effacer()
+        pronote = nil
+        var memorise = true
+        if let direct {
+            pronote = client
+            memorise = Trousseau.ecrire(direct.identifiants)
+        }
+        demo = false
+        try await ouvrir(nom)
+        if !memorise { toast = "Mot de passe non mémorisé : il faudra te reconnecter au prochain lancement." }
+    }
+
+    private func ouvrir(_ nom: String) async throws {
+        eleve = nom
         do { try await charger() } catch {
-            guard !(error is ErreurAPI && (error as? ErreurAPI)?.sessionExpiree == true),
-                restaurerCache()
-            else { throw error }
+            guard (error as? ErreurAPI)?.sessionExpiree != true, restaurerCache() else { throw error }
         }
         phase = .application
         demarrerMinuteur()
@@ -109,8 +172,12 @@ final class Magasin {
     }
 
     func supprimerCompte() async {
-        guard let api, !demo else { return fermerLocalement() }
-        await tenter("Suppression impossible") {
+        guard let api, !demo else {
+            Stockage.oublierRevelees(eleve)
+            Stockage.identifiant = ""
+            return fermerLocalement()
+        }
+        await tenter("Suppression impossible", serveur: true) {
             try await api.supprimerCompte()
             Stockage.oublierRevelees(eleve)
             Stockage.identifiant = ""
@@ -123,6 +190,9 @@ final class Magasin {
         if !demo {
             Stockage.effacerCache()
             Stockage.effacerCookies()
+            Stockage.pronoteRefuse = false
+            Trousseau.effacer()
+            pronote = nil
             Veille.annuler()
         }
         viderDonnees()
@@ -154,13 +224,13 @@ final class Magasin {
     // MARK: Chargement
 
     private func charger() async throws {
-        guard let api else { return }
-        let base = Jour.aujourdhui()
-        async let n = api.notes()
-        async let d = api.devoirs(base, Jour.ajouter(base, 14))
-        async let e = api.etat()
-        async let p = try? api.periodes()
-        async let r = try? api.notesRevelees()
+        let (base, source, api) = (Jour.aujourdhui(), source, api)
+        let fin = Jour.ajouter(base, 14)
+        async let n = source.lire { try await $0.notes(periode: "") }
+        async let d = source.lire { try await $0.devoirs(base, fin) }
+        async let e = lireEtat(api)
+        async let p = try? source.lire { try await $0.periodes() }
+        async let r = try? api?.notesRevelees()
         let (reponse, listeDevoirs, etat) = try await (n, d, e)
         let (listePeriodes, distantes) = await (p, r)
 
@@ -170,8 +240,13 @@ final class Magasin {
         periodes = listePeriodes?.periodes ?? []
         devoirs = listeDevoirs
         finDevoirs = Jour.ajouter(base, 14)
-        prefs = etat.prefs
-        faits = etat.devoirs_faits
+        if let etat {
+            prefs = etat.prefs
+            faits = etat.devoirs_faits
+        } else if let cache = Stockage.lireCache(), cache.eleve == eleve {
+            prefs = cache.prefs
+            faits = cache.faits
+        }
         // Premier passage sur cet iPhone : les notes déjà là comptent comme vues.
         let locales = Stockage.revelees(eleve) ?? Set(notes.filter { $0.note != nil }.map(signature))
         revelees = locales.union(distantes?.signatures ?? [])
@@ -181,6 +256,15 @@ final class Magasin {
         joursCharges = []
         try? await assurerCours(base)
         sauver()
+    }
+
+    /// Réglages gardés par le serveur. Facultatifs quand PRONOTE est joint en direct.
+    private func lireEtat(_ api: ClientAPI?) async throws -> EtatReponse? {
+        guard let api else { return nil }
+        do { return try await api.etat() } catch {
+            if pronote == nil { throw error }
+            return nil
+        }
     }
 
     @discardableResult
@@ -211,11 +295,12 @@ final class Magasin {
     }
 
     func rafraichir(manuel: Bool = false) async {
-        guard connecte, let api else { return }
-        let base = Jour.aujourdhui()
+        guard connecte else { return }
+        let (base, source, choisie) = (Jour.aujourdhui(), source, periodeChoisie)
+        let fin = Jour.ajouter(base, 14)
         do {
-            async let n = api.notes(periode: periodeChoisie)
-            async let d = api.devoirs(base, Jour.ajouter(base, 14))
+            async let n = source.lire { try await $0.notes(periode: choisie) }
+            async let d = source.lire { try await $0.devoirs(base, fin) }
             let (reponse, listeDevoirs) = try await (n, d)
             guard connecte else { return }
             let connues = Set(notes.map(signature))
@@ -256,9 +341,9 @@ final class Magasin {
     }
 
     func choisirPeriode(_ nom: String) async {
-        guard let api, !demo else { return }
+        guard !demo else { return }
         await tenter("Période indisponible") {
-            let reponse = try await api.notes(periode: nom)
+            let reponse = try await source.lire { try await $0.notes(periode: nom) }
             notes = reponse.notes
             periode = reponse.periode
             let courante = periodes.first(where: \.courante)?.nom
@@ -268,10 +353,10 @@ final class Magasin {
 
     /// Charge les cours autour de `jour` s'ils ne le sont pas déjà.
     private func assurerCours(_ jour: String) async throws {
-        guard let api, !demo, !joursCharges.contains(jour) else { return }
+        guard !demo, !joursCharges.contains(jour) else { return }
         let debut = Jour.ajouter(jour, -7)
         let fin = Jour.ajouter(jour, 13)
-        let liste = try await api.cours(debut, fin)
+        let liste = try await source.lire { try await $0.cours(debut, fin) }
         cours = cours.filter { $0.jour < debut || $0.jour > fin } + liste
         joursCharges.formUnion((0...20).map { Jour.ajouter(debut, $0) })
     }
@@ -293,13 +378,13 @@ final class Magasin {
             let liste = try await api.emploisAmis(Jour.ajouter(jour, -3), Jour.ajouter(jour, 10))
             // Une réponse plus ancienne ne doit pas remplacer le jour affiché.
             if demande == demandeAmis { amisCours = liste }
-        } catch { signaler(error, "Emplois des amis indisponibles") }
+        } catch { signaler(error, "Emplois des amis indisponibles", serveur: true) }
     }
 
     func chargerVieScolaire(force: Bool = false) async {
-        guard let api, !demo, force || vieScolaire == nil || perime("absences") else { return }
+        guard !demo, force || vieScolaire == nil || perime("absences") else { return }
         await tenter("Absences indisponibles") {
-            vieScolaire = try await api.absences()
+            vieScolaire = try await source.lire { try await $0.absences() }
             chargeLe["absences"] = Date()
         }
     }
@@ -312,7 +397,7 @@ final class Magasin {
     func chargerClassement(force: Bool = false) async {
         guard let api, !demo, force || classement == nil || perime("classement") else { return }
         let base = Jour.aujourdhui()
-        await tenter("Classement indisponible") {
+        await tenter("Classement indisponible", serveur: true) {
             classement = try await api.classement(base, Jour.ajouter(base, 14))
             chargeLe["classement"] = Date()
         }
@@ -371,7 +456,7 @@ final class Magasin {
 
     func chargerPartage() async {
         guard let api, !demo else { return }
-        await tenter("Partages indisponibles") {
+        await tenter("Partages indisponibles", serveur: true) {
             async let p = api.partages()
             async let a = api.amis()
             (partages, amis) = try await (p, a)
@@ -379,8 +464,8 @@ final class Magasin {
     }
 
     func creerCode(jours: Int, notes: Bool) async {
-        guard let api, !demo else { return toast = "Le partage nécessite une vraie connexion PRONOTE" }
-        await tenter("Création impossible") {
+        guard let api, !demo else { return toast = demo ? "Le partage nécessite une vraie connexion PRONOTE" : "Le partage nécessite un serveur Moyeo" }
+        await tenter("Création impossible", serveur: true) {
             let cree = try await api.creerPartage(jours: jours, notes: notes)
             partages.insert(cree, at: 0)
             toast = "Code \(cree.code) créé"
@@ -390,7 +475,7 @@ final class Magasin {
 
     func revoquer(_ p: Partage) async {
         guard let api, !demo else { return }
-        await tenter("Révocation impossible") {
+        await tenter("Révocation impossible", serveur: true) {
             try await api.revoquerPartage(p.id)
             partages = try await api.partages()
             toast = "Code révoqué"
@@ -403,7 +488,7 @@ final class Magasin {
             toast = "Les amis nécessitent une vraie connexion PRONOTE"
             return false
         }
-        return await tenter("Ajout impossible") {
+        return await tenter("Ajout impossible", serveur: true) {
             let ami = try await api.ajouterAmi(code: code, notes: notes)
             amisCours = []
             chargeLe["classement"] = nil
@@ -414,7 +499,7 @@ final class Magasin {
 
     func basculerNotes(_ ami: Ami) async {
         guard let api, !demo else { return }
-        await tenter("Modification impossible") {
+        await tenter("Modification impossible", serveur: true) {
             try await api.modifierAmi(ami.id, notes: !ami.notes)
             amis = try await api.amis()
             chargeLe["classement"] = nil
@@ -423,7 +508,7 @@ final class Magasin {
 
     func retirer(_ ami: Ami) async {
         guard let api, !demo else { return }
-        await tenter("Retrait impossible") {
+        await tenter("Retrait impossible", serveur: true) {
             try await api.supprimerAmi(ami.id)
             amis.removeAll { $0.id == ami.id }
             amisCours.removeAll { $0.id == ami.id }
@@ -435,20 +520,27 @@ final class Magasin {
     // MARK: Erreurs
 
     @discardableResult
-    private func tenter(_ contexte: String, _ action: () async throws -> Void) async -> Bool {
+    private func tenter(_ contexte: String, serveur: Bool = false, _ action: () async throws -> Void) async -> Bool {
         do {
             try await action()
             return true
         } catch {
-            signaler(error, contexte)
+            signaler(error, contexte, serveur: serveur)
             return false
         }
     }
 
-    private func signaler(_ erreur: Error, _ contexte: String, discret: Bool = false) {
+    /// - Parameter serveur: l'erreur vient du serveur Moyeo et non des données scolaires.
+    private func signaler(_ erreur: Error, _ contexte: String, discret: Bool = false, serveur: Bool = false) {
         if erreur is CancellationError { return }
+        // En connexion directe, le serveur peut manquer sans que PRONOTE manque.
+        if serveur, pronote != nil {
+            let expiree = (erreur as? ErreurAPI)?.sessionExpiree == true
+            toast = "\(contexte) : " + (expiree ? "reconnecte-toi au serveur dans Réglages." : erreurLisible(erreur))
+            return
+        }
         if let e = erreur as? ErreurAPI {
-            if e.sessionExpiree {
+            if e.sessionExpiree || e.pinRequis {
                 liaison = .sessionExpiree
                 return
             }

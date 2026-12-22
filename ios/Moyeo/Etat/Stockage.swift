@@ -34,6 +34,18 @@ enum Stockage {
         set { defauts.set(newValue, forKey: "identifiant") }
     }
 
+    static var installee: Bool {
+        get { defauts.bool(forKey: "installee") }
+        set { defauts.set(newValue, forKey: "installee") }
+    }
+
+    /// PRONOTE a refusé les identifiants gardés : ne plus les essayer, au
+    /// risque de faire bloquer l'adresse IP, tant que l'élève n'en saisit pas d'autres.
+    static var pronoteRefuse: Bool {
+        get { defauts.bool(forKey: "pronote-refuse") }
+        set { defauts.set(newValue, forKey: "pronote-refuse") }
+    }
+
     static func lireCache() -> Cache? {
         guard let donnees = try? Data(contentsOf: fichier) else { return nil }
         return try? JSONDecoder().decode(Cache.self, from: donnees)

@@ -67,29 +67,22 @@ struct BienvenueView: View {
 
 struct ConnexionView: View {
     @Environment(Magasin.self) private var magasin
+    @Environment(\.dismiss) private var fermer
     @State private var serveur = Stockage.serveur?.absoluteString ?? ""
     @State private var url = Stockage.urlPronote
     @State private var identifiant = Stockage.identifiant
     @State private var mdp = ""
+    @State private var pin = ""
+    @State private var pinRequis = false
     @State private var erreur: String?
     @State private var enCours = false
 
-    private var complet: Bool { ![serveur, url, identifiant, mdp].contains(where: \.isEmpty) }
+    private var complet: Bool { ![url, identifiant, mdp].contains(where: \.isEmpty) && (!pinRequis || !pin.isEmpty) }
+    private var sansServeur: Bool { serveur.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         Form {
             Section {
-                TextField("moyeo.mondomaine.fr", text: $serveur)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityLabel("Adresse du serveur Moyeo")
-            } header: {
-                Text("Serveur Moyeo")
-            } footer: {
-                Text("L'adresse que tu ouvres d'habitude dans Safari, par exemple 192.168.1.20:8765 sur le Wi-Fi de la maison.")
-            }
-            Section("Compte PRONOTE") {
                 TextField("https://…/pronote/eleve.html", text: $url)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
@@ -102,6 +95,22 @@ struct ConnexionView: View {
                 SecureField("Mot de passe", text: $mdp)
                     .textContentType(.password)
                     .onSubmit(connecter)
+                if pinRequis {
+                    SecureField("Code PIN PRONOTE", text: $pin).keyboardType(.numberPad)
+                }
+            } header: { Text("Compte PRONOTE") } footer: {
+                Text("Ton iPhone se connecte directement à PRONOTE. Ton mot de passe est gardé dans son trousseau sécurisé.")
+            }
+            Section {
+                TextField("Laisser vide pour s'en passer", text: $serveur)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityLabel("Adresse du serveur Moyeo")
+            } header: { Text("Serveur Moyeo, facultatif") } footer: {
+                Text(
+                    "Seulement pour les amis, le classement et la version web."
+                        + (sansServeur ? "" : " Ton mot de passe lui sera aussi envoyé ; il le conserve chiffré."))
             }
             Section {
                 Button(action: connecter) {
@@ -114,14 +123,14 @@ struct ConnexionView: View {
                 .boutonPrincipal()
                 .controlSize(.large)
                 .disabled(!complet || enCours)
+                .accessibilityIdentifier("valider-connexion")
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             } footer: {
-                if let erreur { Text(erreur).foregroundStyle(.red) } else {
-                    Text("Tes identifiants sont envoyés à ton serveur Moyeo, qui les conserve chiffrés. L'iPhone ne garde pas ton mot de passe.")
-                }
+                if let erreur { Text(erreur).foregroundStyle(.red) }
             }
         }
+        .animation(.spring, value: pinRequis)
         .fondMoyeo()
         .navigationTitle("Se connecter")
         .navigationBarTitleDisplayMode(.inline)
@@ -129,28 +138,45 @@ struct ConnexionView: View {
 
     private func connecter() {
         guard complet, !enCours else { return }
-        guard let adresse = adresseServeur(serveur) else {
-            erreur = "L'adresse du serveur n'est pas valide."
-            return
-        }
-        guard adresse.scheme == "https" || estLocal(adresse.host() ?? "") else {
-            erreur = "Hors du réseau local, l'adresse du serveur doit commencer par https://."
-            return
+        var adresse: URL?
+        if !sansServeur {
+            guard let a = adresseServeur(serveur) else { return erreur = "L'adresse du serveur n'est pas valide." }
+            guard a.scheme == "https" || estLocal(a.host() ?? "") else {
+                return erreur = "Hors du réseau local, l'adresse du serveur doit commencer par https://."
+            }
+            adresse = a
         }
         enCours = true
         erreur = nil
+        let saisis = IdentifiantsPronote(
+            url: url, identifiant: identifiant.trimmingCharacters(in: .whitespaces), mdp: mdp)
         Task {
             defer { enCours = false }
             do {
-                try await magasin.connecter(
-                    serveur: adresse, url: url.trimmingCharacters(in: .whitespaces),
-                    identifiant: identifiant.trimmingCharacters(in: .whitespaces), mdp: mdp)
+                try await magasin.connecter(serveur: adresse, identifiants: saisis, pin: pinRequis ? pin : nil)
                 mdp = ""
+                pin = ""
+                fermer()
             } catch {
-                erreur = (error as? ErreurAPI)?.sessionExpiree == true
-                    ? "Identifiants refusés par PRONOTE."
-                    : "Connexion impossible : \(erreurLisible(error))"
+                if (error as? ErreurAPI)?.pinRequis == true { pinRequis = true }
+                erreur = erreurLisible(error)
             }
         }
+    }
+}
+
+/// À la place d'un écran qui a besoin du serveur Moyeo.
+struct SansServeur: View {
+    let texte: String
+    @State private var ajout = false
+    var body: some View {
+        ContentUnavailableView {
+            Label("Serveur Moyeo requis", systemImage: "server.rack")
+        } description: { Text(texte) } actions: {
+            Button("Ajouter mon serveur") { ajout = true }.boutonPrincipal()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { Fond() }
+        .sheet(isPresented: $ajout) { NavigationStack { ConnexionView() } }
     }
 }

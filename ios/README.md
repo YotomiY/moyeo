@@ -1,8 +1,19 @@
 # Moyeo pour iOS
 
-Application native en SwiftUI (iOS 17 et plus, iPhone et iPad). Elle utilise
-l'API `/api/v1` du serveur Moyeo existant : il doit tourner et être joignable
-depuis l'iPhone. Le serveur n'a pas besoin d'être modifié.
+Application native en SwiftUI (iOS 17 et plus, iPhone et iPad). Elle se connecte
+directement à PRONOTE. Un serveur Moyeo est facultatif : il ajoute les amis, le
+classement et la synchronisation avec la version web.
+
+## Connexion directe à PRONOTE
+
+- L'adresse, l'identifiant et le mot de passe sont ceux de l'espace Élèves de
+  PRONOTE. Le mot de passe reste dans le trousseau de l'iPhone.
+- Le code PIN de la double authentification est demandé si PRONOTE l'exige.
+- Un établissement accessible seulement par un ENT n'est pas pris en charge.
+- Le protocole n'est pas officiel : une mise à jour de PRONOTE peut le casser.
+  L'application passe alors par le serveur, s'il y en a un.
+- Après un refus, l'application n'essaie plus le mot de passe gardé : PRONOTE
+  suspend les adresses IP qui insistent.
 
 ## Installer depuis Windows, sans Mac
 
@@ -34,7 +45,7 @@ Il faut Xcode 26 ou plus récent.
 Avec un compte Apple gratuit, l'application est à réinstaller tous les 7 jours.
 TestFlight et l'App Store demandent un compte développeur payant.
 
-## Adresse du serveur
+## Adresse du serveur (facultatif)
 
 | Situation | Adresse à saisir |
 | --- | --- |
@@ -63,7 +74,7 @@ certificat valide. Tailscale doit rester actif sur l'iPhone.
 ## Notifications
 
 Le Web Push du serveur ne peut pas atteindre une application native. Elle
-interroge donc elle-même le serveur quand iOS la réveille en arrière-plan, puis
+interroge donc elle-même PRONOTE, ou le serveur, quand iOS la réveille en arrière-plan, puis
 affiche une notification locale. iOS décide du moment : l'alerte peut arriver
 des heures après, et jamais si l'application a été fermée de force. Des alertes
 immédiates demanderaient d'ajouter APNs au serveur, avec un compte développeur
@@ -71,8 +82,9 @@ payant.
 
 ## Essayer sans compte PRONOTE
 
-« Essayer la démo » fonctionne sans serveur. Pour tester la vraie connexion avec
-un PRONOTE simulé (mot de passe : `secret`) :
+« Essayer la démo » fonctionne sans réseau. `pronote_factice.py` parle le
+protocole chiffré de PRONOTE ; ce script le lance avec un vrai serveur Moyeo
+(mot de passe : `secret`) :
 
 ```bash
 python ios/serveur-factice.py --host 0.0.0.0
@@ -82,15 +94,15 @@ python ios/serveur-factice.py --host 0.0.0.0
 
 | Sur l'iPhone, sans serveur | Avec le serveur Moyeo |
 | --- | --- |
-| Moyennes, simulateur, statistiques, roulette | Connexion à PRONOTE et lecture des données |
-| Export CSV des notes affichées | Codes de partage, emplois du temps et classement des amis |
+| Notes, devoirs, emploi du temps, absences, en direct de PRONOTE | Codes de partage, emplois du temps et classement des amis |
+| Moyennes, simulateur, statistiques, roulette, export CSV | Secours si la connexion directe cesse de fonctionner |
 | Recherche Parcoursup (appel direct aux données ouvertes) | Synchronisation avec la version web |
 | Dernières données, consultables hors ligne | Administration |
 
 ## Organisation
 
 ```
-MoyeoCore/     modèles, calculs et client de l'API, sans interface
+MoyeoCore/     modèles, calculs, clients de l'API et de PRONOTE, sans interface
 Moyeo/         application SwiftUI
 MoyeoUITests/  parcours automatisés : démo, puis vraie connexion
 ```

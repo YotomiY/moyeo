@@ -4,7 +4,7 @@ import UIKit
 import UserNotifications
 
 /// Actualisation en arrière-plan : iOS réveille l'application de temps en
-/// temps, elle interroge le serveur et prévient l'élève s'il y a du nouveau.
+/// temps, elle interroge PRONOTE ou le serveur et prévient l'élève s'il y a du nouveau.
 enum Veille {
     /// Lu dans Info.plist : Sideloadly et AltStore changent l'identifiant de
     /// l'application en la signant, mais pas cette liste.
@@ -21,12 +21,14 @@ enum Veille {
     static func annuler() { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifiant) }
 
     static func executer() async {
-        guard let serveur = Stockage.serveur, var cache = Stockage.lireCache() else { return }
+        let pronote = Trousseau.lire().flatMap(ClientPronote.init)
+        let source = Source(pronote: pronote, serveur: Stockage.serveur.map { ClientAPI(serveur: $0) })
+        guard pronote != nil || source.serveur != nil, var cache = Stockage.lireCache() else { return }
         planifier()
-        let api = ClientAPI(serveur: serveur)
         let base = Jour.aujourdhui()
-        async let n = api.notes()
-        async let d = api.devoirs(base, Jour.ajouter(base, 14))
+        let fin = Jour.ajouter(base, 14)
+        async let n = source.lire { try await $0.notes(periode: "") }
+        async let d = source.lire { try await $0.devoirs(base, fin) }
         guard let (reponse, devoirs) = try? await (n, d) else { return }
 
         let notesConnues = Set(cache.notes.map(signature))

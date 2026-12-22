@@ -14,77 +14,86 @@ struct PartageView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    monCode
-                } header: { Text("Ton code") } footer: {
-                    Text("Un seul code suffit : tu donnes le tien, ton ami le saisit, et vous vous ajoutez tous les deux.")
-                }
-                Section("Ajouter un ami") {
-                    HStack {
-                        TextField("123456", text: $saisie)
-                            .font(.title2.monospacedDigit())
-                            .keyboardType(.numberPad)
-                            .focused($saisieActive)
-                            .accessibilityLabel("Code à 6 chiffres")
-                            .onChange(of: saisie) { _, v in
-                                saisie = String(v.filter { $0.isASCII && $0.isNumber }.prefix(6))
-                            }
-                        Button("Ajouter") {
-                            saisieActive = false
-                            Task { if await magasin.ajouterAmi(code: saisie, notes: amiPartageNotes) { saisie = "" } }
+            if magasin.demo || magasin.serveur != nil {
+                contenu
+            } else {
+                SansServeur(texte: "Les téléphones de tes amis ont besoin d'un point commun pour échanger vos emplois du temps.")
+                    .navigationTitle("Amis")
+            }
+        }
+    }
+
+    private var contenu: some View {
+        List {
+            Section {
+                monCode
+            } header: { Text("Ton code") } footer: {
+                Text("Un seul code suffit : tu donnes le tien, ton ami le saisit, et vous vous ajoutez tous les deux.")
+            }
+            Section("Ajouter un ami") {
+                HStack {
+                    TextField("123456", text: $saisie)
+                        .font(.title2.monospacedDigit())
+                        .keyboardType(.numberPad)
+                        .focused($saisieActive)
+                        .accessibilityLabel("Code à 6 chiffres")
+                        .onChange(of: saisie) { _, v in
+                            saisie = String(v.filter { $0.isASCII && $0.isNumber }.prefix(6))
                         }
-                        .boutonPrincipal()
-                        .disabled(saisie.count != 6)
+                    Button("Ajouter") {
+                        saisieActive = false
+                        Task { if await magasin.ajouterAmi(code: saisie, notes: amiPartageNotes) { saisie = "" } }
                     }
-                    Toggle("Cette personne partage ses moyennes", isOn: $amiPartageNotes)
+                    .boutonPrincipal()
+                    .disabled(saisie.count != 6)
                 }
-                Section {
-                    if magasin.amis.isEmpty { Text("Aucun ami pour le moment.").foregroundStyle(.secondary) }
-                    ForEach(magasin.amis) { ami in
-                        LigneAmi(ami: ami)
-                            .swipeActions { Button("Retirer", role: .destructive) { aRetirer = ami }.tint(.red) }
-                            .contextMenu {
-                                Button(ami.notes ? "Ne plus comparer les moyennes" : "Comparer les moyennes", systemImage: "chart.bar") {
-                                    Task { await magasin.basculerNotes(ami) }
-                                }
-                                Button("Retirer", systemImage: "person.badge.minus", role: .destructive) { aRetirer = ami }
+                Toggle("Cette personne partage ses moyennes", isOn: $amiPartageNotes)
+            }
+            Section {
+                if magasin.amis.isEmpty { Text("Aucun ami pour le moment.").foregroundStyle(.secondary) }
+                ForEach(magasin.amis) { ami in
+                    LigneAmi(ami: ami)
+                        .swipeActions { Button("Retirer", role: .destructive) { aRetirer = ami }.tint(.red) }
+                        .contextMenu {
+                            Button(ami.notes ? "Ne plus comparer les moyennes" : "Comparer les moyennes", systemImage: "chart.bar") {
+                                Task { await magasin.basculerNotes(ami) }
                             }
-                    }
-                    NavigationLink { ClassementView() } label: { Label("Classement par matière", systemImage: "trophy") }
-                } header: { Text("Tes amis") } footer: {
-                    if !magasin.amis.isEmpty { Text("Balaie vers la gauche pour retirer un ami, appuie longuement pour comparer vos moyennes.") }
+                            Button("Retirer", systemImage: "person.badge.minus", role: .destructive) { aRetirer = ami }
+                        }
                 }
-                if !magasin.partages.isEmpty {
-                    Section("Tes codes · \(pluriel(actifs.count, "actif"))") {
-                        ForEach(magasin.partages) { p in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(p.code.isEmpty ? "—" : p.code).font(.headline.monospacedDigit())
-                                    Text("expire le \(Jour.court(p.expire))" + (p.notes ? " · moyennes partagées" : ""))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if p.revoque { Pastille(texte: "révoqué", genre: .alerte) } else {
-                                    Button("Révoquer", role: .destructive) { Task { await magasin.revoquer(p) } }
-                                        .buttonStyle(.borderless)
-                                }
+                NavigationLink { ClassementView() } label: { Label("Classement par matière", systemImage: "trophy") }
+            } header: { Text("Tes amis") } footer: {
+                if !magasin.amis.isEmpty { Text("Balaie vers la gauche pour retirer un ami, appuie longuement pour comparer vos moyennes.") }
+            }
+            if !magasin.partages.isEmpty {
+                Section("Tes codes · \(pluriel(actifs.count, "actif"))") {
+                    ForEach(magasin.partages) { p in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.code.isEmpty ? "—" : p.code).font(.headline.monospacedDigit())
+                                Text("expire le \(Jour.court(p.expire))" + (p.notes ? " · moyennes partagées" : ""))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if p.revoque { Pastille(texte: "révoqué", genre: .alerte) } else {
+                                Button("Révoquer", role: .destructive) { Task { await magasin.revoquer(p) } }
+                                    .buttonStyle(.borderless)
                             }
                         }
                     }
                 }
             }
-            .fondMoyeo()
-            .navigationTitle("Amis")
-            .task { await magasin.chargerPartage() }
-            .refreshable { await magasin.chargerPartage() }
-            .confirmationDialog(
-                "Retirer \(aRetirer?.libelle ?? "cet ami") ?",
-                isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } }),
-                titleVisibility: .visible, presenting: aRetirer
-            ) { ami in
-                Button("Retirer", role: .destructive) { Task { await magasin.retirer(ami) } }
-            }
+        }
+        .fondMoyeo()
+        .navigationTitle("Amis")
+        .task { await magasin.chargerPartage() }
+        .refreshable { await magasin.chargerPartage() }
+        .confirmationDialog(
+            "Retirer \(aRetirer?.libelle ?? "cet ami") ?",
+            isPresented: Binding(get: { aRetirer != nil }, set: { if !$0 { aRetirer = nil } }),
+            titleVisibility: .visible, presenting: aRetirer
+        ) { ami in
+            Button("Retirer", role: .destructive) { Task { await magasin.retirer(ami) } }
         }
     }
 
@@ -142,6 +151,15 @@ struct ClassementView: View {
     @Environment(Magasin.self) private var magasin
 
     var body: some View {
+        if magasin.demo || magasin.serveur != nil {
+            tableau
+        } else {
+            SansServeur(texte: "Le classement compare tes moyennes à celles de tes amis, par ton serveur.")
+                .navigationTitle("Classement")
+        }
+    }
+
+    private var tableau: some View {
         List {
             Section {} footer: {
                 Text("Moyennes par matière, de toi et des amis qui partagent leurs notes. Rien n'est partagé sans ton accord.")
