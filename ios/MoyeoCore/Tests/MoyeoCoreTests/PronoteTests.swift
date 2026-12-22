@@ -55,18 +55,13 @@ final class PronoteTests: XCTestCase {
         guard let adresse = env["MOYEO_TEST_SERVEUR"], let hote = adresseServeur(adresse)?.host else {
             throw XCTSkip("MOYEO_TEST_SERVEUR absent")
         }
-        #if canImport(CommonCrypto)
-        let habituel = 8766
-        #else
-        let habituel = 8768  // chiffré sans compression : « deflate » vient d'Apple
-        #endif
         return ClientPronote(
             IdentifiantsPronote(
-                url: "http://\(hote):\(port ?? habituel)/pronote/eleve.html", identifiant: identifiant, mdp: mdp, navigateur: navigateur))!
+                url: "http://\(hote):\(port ?? 8766)/pronote/eleve.html", identifiant: identifiant, mdp: mdp, navigateur: navigateur))!
     }
 
     func testParcoursDirect() async throws {
-        for port in [nil, 8767] {
+        for port in [8766, 8767, 8768] {
             let c = try client("LEA", port: port)
             let session = try await c.connecter()
             XCTAssertEqual(session.eleve, "Lea")
@@ -113,6 +108,24 @@ final class PronoteTests: XCTestCase {
             let notes = try await c.notes()
             XCTAssertEqual(notes.notes.count, 3)
         }
+    }
+
+    /// Contre un vrai PRONOTE : MOYEO_TEST_PRONOTE="adresse identifiant mot-de-passe".
+    func testVraiPronote() async throws {
+        let p = (ProcessInfo.processInfo.environment["MOYEO_TEST_PRONOTE"] ?? "").split(separator: " ").map(String.init)
+        guard p.count == 3 else { throw XCTSkip("MOYEO_TEST_PRONOTE absent") }
+        let c = ClientPronote(IdentifiantsPronote(url: p[0], identifiant: p[1], mdp: p[2]))!
+        let base = Jour.aujourdhui()
+        let eleve = try await c.connecter().eleve
+        let periodes = try await c.periodes().periodes
+        XCTAssertFalse(eleve.isEmpty || periodes.isEmpty)
+        var notes: [String: Int] = [:]
+        for p in periodes { notes[p.nom] = try await c.notes(periode: p.nom).notes.count }
+        let devoirs = try await c.devoirs(Jour.ajouter(base, -60), Jour.ajouter(base, 60))
+        let cours = try await c.cours(Jour.ajouter(base, -28), Jour.ajouter(base, 28))
+        let vie = try await c.absences()
+        print("PRONOTE:", eleve, notes, devoirs.count, cours.count, vie.absences.count, vie.retards.count, vie.punitions.count)
+        XCTAssertFalse(cours.isEmpty)
     }
 
     /// Le direct et le serveur (donc pronotepy) doivent donner la même chose.
