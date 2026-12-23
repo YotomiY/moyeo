@@ -1,11 +1,15 @@
-import { VUES, ico } from './lib/format.js';
+import { VUES, vue as decrire } from './lib/vues.js';
+import { esc, ico } from './lib/format.js';
 
 let minuteurToast;
-let minuteurSheet;
 let minuteurDetail;
+/** Élément à qui rendre le focus quand la fiche se ferme. */
+let origine = null;
+
+const $ = id => document.getElementById(id);
 
 export function toast(texte) {
-  const el = document.getElementById('toast');
+  const el = $('toast');
   if (!el) return;
   el.textContent = texte;
   el.classList.add('on');
@@ -13,88 +17,68 @@ export function toast(texte) {
   minuteurToast = setTimeout(() => el.classList.remove('on'), 4200);
 }
 
+/** Menu : barre latérale sur ordinateur, barre flottante de cinq boutons sur téléphone. */
 export function rendreNav(vue) {
-  const nav = document.getElementById('nav');
-  if (!nav) return;
-  const actuel = nav.querySelector('button.on')?.dataset.vue;
-  if (actuel === vue && nav.querySelectorAll('button[data-vue]').length === VUES.length) return;
-  nav.innerHTML = VUES.map(
-    nom =>
-      `<button type="button" data-vue="${nom}" class="${nom === vue ? 'on' : ''}"${
-        nom === vue ? ' aria-current="page"' : ''
-      }>${ico(nom)}<span>${nom}</span></button>`,
-  ).join('');
-  requestAnimationFrame(() => nav.classList.add('pret'));
-}
-
-export function placerLueur() {
-  /* L'ancien halo animé a été retiré : l'onglet actif est signalé par un trait. */
+  const nav = $('nav');
+  if (!nav.querySelector('[data-vue]')) {
+    let groupe = '';
+    nav.querySelector('.nav-liens').innerHTML = VUES.filter(v => !v.cachee || v.principal)
+      .map(v => {
+        const titre = v.groupe && v.groupe !== groupe ? `<p class="nav-groupe">${esc(v.groupe)}</p>` : '';
+        groupe = v.groupe ?? groupe;
+        const classes = [v.principal ? 'principal' : '', v.cachee ? 'mobile' : ''].filter(Boolean).join(' ');
+        return `${titre}<a href="/?vue=${v.id}" data-vue="${v.id}" class="${classes}">${ico(v.id)}<span>${esc(v.nom)}</span></a>`;
+      })
+      .join('');
+  }
+  const principale = decrire(vue)?.principal;
+  nav.querySelectorAll('[data-vue]').forEach(lien => {
+    const actif = lien.dataset.vue === vue;
+    lien.classList.toggle('on', actif);
+    // Sur téléphone, les sections secondaires se trouvent dans « Plus ».
+    lien.classList.toggle('dedans', lien.dataset.vue === 'Plus' && !principale);
+    if (actif) lien.setAttribute('aria-current', 'page');
+    else lien.removeAttribute('aria-current');
+  });
 }
 
 export function rendreEtat(texte, genre = 'accent') {
-  const el = document.getElementById('etat');
-  if (!el) return;
+  const el = $('etat');
   el.className = `chip ${genre} pill`;
   el.textContent = texte;
 }
 
-const overlays = () =>
-  ['sheet', 'detail'].filter(id => {
-    const el = document.getElementById(id);
-    return el && !el.hidden;
-  }).length;
+export const detailOuvert = () => !$('detail').hidden && !$('detail').classList.contains('ferme');
 
-const majScroll = () => {
-  document.body.style.overflow = overlays() ? 'hidden' : '';
-};
-
-export function ouvrirSheet(ouvert) {
-  const sheet = document.getElementById('sheet');
-  const bouton = document.getElementById('menu');
-  if (!sheet) return;
-  clearTimeout(minuteurSheet);
-  if (ouvert) {
-    sheet.hidden = false;
-    sheet.classList.remove('ferme');
-    bouton?.setAttribute('aria-expanded', 'true');
-  } else if (!sheet.hidden) {
-    sheet.classList.add('ferme');
-    minuteurSheet = setTimeout(() => {
-      sheet.hidden = true;
-      sheet.classList.remove('ferme');
-    }, 160);
-    bouton?.setAttribute('aria-expanded', 'false');
-  }
-  majScroll();
-}
-
-export function ouvrirDetail({ titre, sous, teinte, corps }) {
-  const sheet = document.getElementById('detail');
-  if (!sheet) return;
+export function ouvrirDetail({ titre, sous, icone = '', corps }) {
+  const sheet = $('detail');
+  const deja = detailOuvert();
+  const repere = deja ? JSON.stringify({ ...document.activeElement?.dataset }) : '';
+  if (!deja) origine = document.activeElement;
   clearTimeout(minuteurDetail);
-  document.getElementById('detail-titre').textContent = titre;
-  document.getElementById('detail-sous').textContent = sous;
-  document.getElementById('detail-dot').style.setProperty('--k', teinte || 'var(--accent)');
-  document.getElementById('detail-corps').innerHTML = corps;
+  $('detail-titre').textContent = titre;
+  $('detail-sous').textContent = sous;
+  $('detail-icone').innerHTML = icone;
+  $('detail-corps').innerHTML = corps;
   sheet.hidden = false;
   sheet.classList.remove('ferme');
-  majScroll();
-  document.getElementById('detail-fermer')?.focus({ preventScroll: true });
+  document.body.style.overflow = 'hidden';
+  $('app').inert = true;
+  // Même fiche redessinée : le focus reste où il était.
+  const pareil = repere.length > 2 && [...sheet.querySelectorAll('button, input, select')].find(e => JSON.stringify({ ...e.dataset }) === repere && !e.disabled);
+  const premier = sheet.querySelector('#detail-corps input:not([type="radio"], [type="checkbox"])');
+  (pareil || (window.matchMedia('(pointer: fine)').matches && premier) || $('detail-fermer')).focus({ preventScroll: true });
 }
 
 export function fermerDetail() {
-  const sheet = document.getElementById('detail');
-  if (!sheet || sheet.hidden) return;
+  const sheet = $('detail');
+  if (!detailOuvert()) return;
   sheet.classList.add('ferme');
-  clearTimeout(minuteurDetail);
+  $('app').inert = false;
+  document.body.style.overflow = '';
+  if (origine?.isConnected) origine.focus({ preventScroll: true });
   minuteurDetail = setTimeout(() => {
     sheet.hidden = true;
     sheet.classList.remove('ferme');
-    majScroll();
-  }, 160);
-}
-
-export function majNotifEtat(texte) {
-  const el = document.getElementById('notif-etat');
-  if (el) el.textContent = texte;
+  }, 200);
 }

@@ -8,13 +8,21 @@ servir plusieurs élèves, chacun avec ses propres données.
 
 - **Notes** : moyennes par matière, moyenne générale, écart à la classe, objectif,
   historique par période, export CSV.
-- **Devoirs** : liste jour par jour, contrôles repérés, cases « fait ».
-- **Emploi du temps** : vue jour et vue semaine, navigation par date, ICS.
+- **Devoirs** : liste jour par jour, contrôles repérés, cases « fait », pièces
+  jointes, devoirs et contrôles ajoutés par l'élève.
+- **Révisions** : séances réparties avant chaque contrôle, avec rappel.
+- **Objectifs et bac** : note à viser au prochain contrôle, estimation de la
+  moyenne et de la mention au bac.
+- **Emploi du temps** : vue jour et vue semaine, navigation par date, export ICS,
+  jours de vacances et compte à rebours.
+- **Réveil** : heure de lever et de départ selon le premier cours et le trajet.
+- **Établissement** : menus de la cantine et informations.
 - **Absences** : absences, retards et punitions de la période courante.
 - **Partage** : un code à 6 chiffres donne accès à l'emploi du temps (et aux
   moyennes si l'élève l'autorise). Les amis ajoutés apparaissent dans le planning.
 - **Notifications** : Web Push (VAPID) sur iPhone/Android, veille de fond toutes
-  les 15 minutes pour les nouvelles notes et les nouveaux devoirs.
+  les 15 minutes pour les nouvelles notes et les cours annulés ou déplacés ;
+  rappels à heure fixe (révisions, lever, départ, devoirs du lendemain).
 - **Administration** : liste des comptes, dernière erreur de veille, suppression.
 
 ## Démarrage local
@@ -36,8 +44,8 @@ directement à PRONOTE ; ce serveur y est facultatif : voir [ios/README.md](ios/
 ## Tests
 
 ```bash
-pytest -q                       # 106 tests backend
-node --test tests/*.test.mjs    # 18 tests frontend
+pytest -q                       # tests backend
+node --test tests/*.test.mjs    # tests frontend
 ruff check .
 ```
 
@@ -52,6 +60,9 @@ bash deploy/sauvegarde.sh                 # sauvegarde SQLite cohérente
 Le service systemd tourne sous l'utilisateur `moyeo`, avec `ProtectSystem=strict`
 et `ReadWritePaths=/opt/moyeo/data`. Les données vivent dans `/opt/moyeo/data` :
 base SQLite, `secret.key`, `admin.key`, `vapid.pem`, certificats.
+
+Les rappels partent à l'heure du serveur : vérifie son fuseau avec `timedatectl`
+(`sudo timedatectl set-timezone Europe/Paris` au besoin).
 
 ## Configuration
 

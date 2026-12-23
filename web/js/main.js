@@ -1,25 +1,33 @@
 import { api } from './api.js';
 import { state, aujourdhui, fait } from './state.js';
-import { ajouterJours, esc, f, dateCourte, teinte, heure } from './lib/format.js';
-import { v20 } from './lib/grades.js';
+import { ajouterJours, esc, f, capitalise, dateCourte, dateLongue, heure, lundi, pluriel } from './lib/format.js';
+import { controle, fusionner, v20 } from './lib/grades.js';
 import { etiquette, urgence } from './lib/priorite.js';
-import { sansAccents } from './lib/dom.js';
-import {
-  toast,
-  rendreNav,
-  rendreEtat,
-  ouvrirSheet,
-  majNotifEtat,
-  ouvrirDetail,
-  fermerDetail,
-  placerLueur,
-} from './ui.js';
+import { pauseProche } from './lib/vacances.js';
+import { cleExamen } from './lib/revisions.js';
+import { fichiersHtml } from './lib/dom.js';
+import { sansAccents } from './lib/texte.js';
+import { iconeMatiere } from './lib/matiere.js';
+import { installerGraphes } from './lib/graphe.js';
+import { vue as decrire } from './lib/vues.js';
+import { toast, rendreNav, rendreEtat, ouvrirDetail, detailOuvert } from './ui.js';
 import { installerActions } from './actions.js';
 import { lireUrl, ecrireUrl, installerRouteur } from './router.js';
 import { sauver, restaurer, reveleesInitiales, ecrireRevelees } from './cache.js';
 import { signature, estVerrouillee } from './lib/roulette.js';
+import { assembler, lireCarnet, poser, synchroniser } from './carnet.js';
+import { installerDemo, TEXTE_INFORMATION } from './demo.js';
 import { ouvrirRoulette } from './views/roulette.js';
+import { vide } from './composants.js';
 import * as accueil from './views/accueil.js';
+import * as notes from './views/notes.js';
+import * as revisions from './views/revisions.js';
+import * as objectifs from './views/objectifs.js';
+import * as bac from './views/bac.js';
+import * as reveil from './views/reveil.js';
+import { cantine, informations } from './views/etablissement.js';
+import * as plus from './views/plus.js';
+import * as reglages from './views/reglages.js';
 import * as simulateur from './views/simulateur.js';
 import * as devoirs from './views/devoirs.js';
 import * as planning from './views/planning.js';
@@ -32,6 +40,15 @@ import * as admin from './views/admin.js';
 const $ = id => document.getElementById(id);
 const vues = {
   Accueil: accueil,
+  Notes: notes,
+  Revisions: revisions,
+  Objectifs: objectifs,
+  Bac: bac,
+  Reveil: reveil,
+  Cantine: cantine,
+  Informations: informations,
+  Plus: plus,
+  Reglages: reglages,
   Simulateur: simulateur,
   Devoirs: devoirs,
   Planning: planning,
@@ -41,19 +58,21 @@ const vues = {
   Absences: absences,
   Admin: admin,
 };
-const chargees = new Set();
-const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Semaines d'emploi du temps lues depuis le dernier rafraîchissement. */
+const semainesLues = new Set();
+/** Heure du dernier chargement réussi de chaque section. */
+const chargeLe = new Map();
 let minuteur;
+let minuteurEntree;
 
-function montrerAccueil() {
-  $('accueil').hidden = false;
-  $('login').hidden = true;
-  $('app').hidden = true;
+/* ---------- affichage ---------- */
+
+function montrer(id) {
+  for (const partie of ['accueil', 'login', 'app']) $(partie).hidden = partie !== id;
 }
 
 function ouvrirLogin() {
-  $('accueil').hidden = true;
-  $('login').hidden = false;
+  montrer('login');
   $('msg').textContent = '';
   $('msg').classList.remove('bad');
   $('identifiant').focus({ preventScroll: true });
@@ -64,12 +83,11 @@ $('accueil').addEventListener('click', evenement => {
 });
 
 $('login').addEventListener('click', evenement => {
-  if (evenement.target.closest('[data-action="retour"]')) montrerAccueil();
-  if (evenement.target.closest('[data-action="autre-url"]')) {
-    const bloc = $('url-bloc');
-    const bouton = evenement.target.closest('[data-action="autre-url"]');
-    if (bloc) bloc.hidden = false;
-    if (bouton) bouton.hidden = true;
+  if (evenement.target.closest('[data-action="retour"]')) montrer('accueil');
+  const bouton = evenement.target.closest('[data-action="autre-url"]');
+  if (bouton) {
+    $('url-bloc').hidden = false;
+    bouton.hidden = true;
     $('url').focus({ preventScroll: true });
   }
 });
@@ -85,46 +103,152 @@ function appliquerFiltre() {
     carte.hidden = !correspond;
     if (correspond) visibles += 1;
   });
-  const compte = $('filtre-compte');
-  if (compte) compte.textContent = `${visibles} matière${visibles > 1 ? 's' : ''}`;
-  const vide = $('filtre-vide');
-  if (vide) vide.hidden = visibles > 0;
+  $('filtre-compte').textContent = pluriel(visibles, 'matière');
+  $('filtre-vide').hidden = visibles > 0;
+}
+
+const squelette = () => `<section class="squelette" aria-label="Chargement">
+    <span class="sk sk-bloc"></span><span class="sk sk-ligne"></span><span class="sk sk-ligne court"></span><span class="sk sk-bloc"></span>
+  </section>`;
+
+/** Retrouve après un nouveau rendu l'élément qui avait le focus. */
+function repereFocus() {
+  const el = document.activeElement;
+  if (!el || !$('vue').contains(el)) return () => {};
+  const cle = JSON.stringify([el.id, { ...el.dataset }]);
+  return () => {
+    const pareil = [...$('vue').querySelectorAll('button, input, select, [tabindex]')].find(
+      x => JSON.stringify([x.id, { ...x.dataset }]) === cle && !x.disabled,
+    );
+    pareil?.focus({ preventScroll: true });
+  };
 }
 
 function rendre() {
+  const vue = vues[state.vue];
+  const titre = vue.titre?.(state) || decrire(state.vue).nom;
   rendreNav(state.vue);
-  $('vue').innerHTML = vues[state.vue].rendre(state);
-  placerLueur();
+  $('titre').textContent = state.vue === 'Accueil' ? capitalise(dateLongue(aujourdhui())) : titre;
+  document.title = state.vue === 'Accueil' ? 'Moyeo' : `${titre} · Moyeo`;
+  const refocaliser = repereFocus();
+  $('vue').innerHTML = state.enCours
+    ? squelette()
+    : state.erreurVue
+      ? `${vide(state.erreurVue, 'Alerte')}<p class="centre"><button class="btn ghost" type="button" data-action="reessayer">Réessayer</button></p>`
+      : vue.rendre(state);
+  refocaliser();
   appliquerFiltre();
-  sauver(state);
+  if (!state.demo) sauver(state);
 }
+
+/** Vrai si un nouveau rendu effacerait ce que l'élève est en train d'écrire. */
+const enSaisie = () =>
+  detailOuvert() || ($('vue').contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+
+/** Rendu décidé par la page, pas par l'élève : jamais au milieu d'une saisie. */
+const rendreDiscret = () => {
+  if (!enSaisie() && !state.enCours) rendre();
+};
+
+/* ---------- chargement des sections ---------- */
 
 async function chargerAmis() {
   if (state.demo) return;
-  const debut = ajouterJours(state.jour, -3);
-  const fin = ajouterJours(state.jour, 10);
+  const debut = lundi(state.jour);
   try {
-    const donnees = await api.emploisAmis(debut, fin);
-    state.amisCours = donnees.amis || [];
+    state.amisCours = (await api.emploisAmis(debut, ajouterJours(debut, 13))).amis || [];
   } catch (erreur) {
     toast(`Emplois des amis indisponibles : ${erreur.message}`);
   }
 }
 
-async function chargerClassement() {
-  if (state.demo) return;
-  const debut = aujourdhui();
-  try {
-    state.classement = await api.classement(debut, ajouterJours(debut, 14));
-  } catch (erreur) {
-    toast(`Classement indisponible : ${erreur.message}`);
+/** Les notes d'avant la période en cours sont déjà connues : pas de roulette pour elles. */
+function considererVues(liste) {
+  const debut = state.periodes.find(p => p.courante)?.debut;
+  const courantes = new Set(state.notesCourantes.map(signature));
+  const vues = new Set(state.revelees);
+  const avant = vues.size;
+  for (const n of liste) {
+    if (n.note != null && (debut ? n.date < debut : !courantes.has(signature(n)))) vues.add(signature(n));
   }
+  if (vues.size === avant) return;
+  state.revelees = [...vues];
+  ecrireRevelees(state.eleve, state.revelees);
+}
+
+async function chargerToutesNotes() {
+  if (!state.periodes.length) state.periodes = (await api.periodes()).periodes;
+  const listes = [];
+  let echec = null;
+  // Même les périodes à venir : un professeur peut y ranger une note en avance.
+  for (const p of state.periodes) {
+    try {
+      listes.push((await api.notesPeriode(p.nom)).notes);
+    } catch (erreur) {
+      if (erreur.status === 401) throw erreur;
+      echec = erreur;
+    }
+  }
+  if (!listes.length && echec) throw echec;
+  if (echec) toast("Certaines périodes n'ont pas pu être lues.");
+  considererVues(listes.flat());
+  state.toutesNotes = fusionner(listes);
+}
+
+const CHARGEMENTS = {
+  Notes: chargerToutesNotes,
+  Bac: chargerToutesNotes,
+  Partage: async () => {
+    [state.partages, state.amis] = await Promise.all([api.partages(), api.amis()]);
+  },
+  Classement: async () => {
+    state.classement = await api.classement(aujourdhui(), ajouterJours(aujourdhui(), 14));
+  },
+  Absences: async () => {
+    state.absences = await api.absences();
+  },
+  Cantine: async () => {
+    state.semaineMenus ||= lundi(aujourdhui());
+    state.menus = await api.menus(state.semaineMenus);
+  },
+  Informations: async () => {
+    state.informations = await api.informations();
+  },
+  Admin: async () => {
+    state.admin = Boolean((await api.adminSession()).connecte);
+    state.adminComptes = state.admin ? await api.adminComptes() : null;
+  },
+};
+
+/** Lit les données de la section affichée si elles manquent ou datent de plus de 5 minutes. */
+async function chargerVue(force = false) {
+  const { vue } = state;
+  const charger = CHARGEMENTS[vue];
+  state.erreurVue = '';
+  state.enCours = false;
+  if (!charger || (state.demo && vue !== 'Admin')) return;
+  if (!force && Date.now() - (chargeLe.get(vue) ?? 0) < 3e5) return;
+  state.enCours = true;
+  rendre();
+  let message = '';
+  try {
+    await charger();
+    chargeLe.set(vue, Date.now());
+  } catch (erreur) {
+    message = erreur.status === 401 ? 'Session PRONOTE expirée, reconnecte-toi.' : erreur.message;
+  }
+  // L'élève a pu changer de section pendant l'attente.
+  if (state.vue !== vue) return;
+  state.enCours = false;
+  state.erreurVue = message;
+  rendre();
 }
 
 async function chargerPeriode(nom) {
   if (state.demo) return;
   try {
     const donnees = await api.notesPeriode(nom || '');
+    considererVues(donnees.notes);
     state.notes = donnees.notes;
     state.periode = donnees.periode;
     state.periodeChoisie = nom || '';
@@ -136,150 +260,131 @@ async function chargerPeriode(nom) {
 
 async function aller(vue, options = {}) {
   if (!vues[vue]) return;
-  const memeVue = vue === state.vue;
-  if (memeVue && !options.force) return;
+  const matiere = vue === 'Notes' ? options.matiere || '' : '';
+  if (vue === state.vue && matiere === state.matiere && !options.force) return;
   state.vue = vue;
+  state.matiere = matiere;
   if (options.jour) state.jour = options.jour;
-  if (!state.demo && vue === 'Partage') {
-    try {
-      const [partages, amis] = await Promise.all([api.partages(), api.amis()]);
-      state.partages = partages;
-      state.amis = amis;
-    } catch (erreur) {
-      toast(`Partages indisponibles : ${erreur.message}`);
-    }
-  }
-  if (!state.demo && vue === 'Classement') await chargerClassement();
-  if (!state.demo && vue === 'Absences') {
-    try {
-      state.absences = await api.absences();
-    } catch (erreur) {
-      toast(`Absences indisponibles : ${erreur.message}`);
-    }
-  }
-  if (vue === 'Admin') {
-    try {
-      const etatAdmin = await api.adminSession();
-      state.admin = Boolean(etatAdmin.connecte);
-      state.adminComptes = state.admin ? await api.adminComptes() : null;
-    } catch {
-      state.admin = false;
-      state.adminComptes = null;
-    }
-  }
-  if (!state.demo && vue === 'Planning' && (state.prefs.modeAmis || 'clic') !== 'seul') {
-    await chargerAmis();
-  }
-  if (options.historique !== false) ecrireUrl({ vue, jour: state.jour }, Boolean(options.remplacer));
-  if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' });
-  const changer = () => {
+  if (options.historique !== false) ecrireUrl({ vue, jour: state.jour, matiere }, Boolean(options.remplacer));
+  // Les cartes n'entrent en scène qu'en changeant de section, pas à chaque mise à jour.
+  $('vue').classList.add('entree');
+  clearTimeout(minuteurEntree);
+  minuteurEntree = setTimeout(() => $('vue').classList.remove('entree'), 900);
+  if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
+  // Une matière se lit dans la période affichée : rien à charger.
+  const chargement = matiere ? ((state.enCours = false), (state.erreurVue = ''), Promise.resolve()) : chargerVue();
+  if (!state.enCours) {
     rendre();
-  };
-  if (document.startViewTransition && !reduit) document.startViewTransition(changer);
-  else {
-    changer();
-    const cible = $('vue');
-    cible.classList.remove('entree');
-    void cible.offsetWidth;
-    cible.classList.add('entree');
   }
+  await chargement;
+  if (vue === 'Planning') await changerJour(state.jour, true);
 }
 
+/* ---------- emploi du temps ---------- */
+
+/** Lit la semaine de `jour` et la suivante, en remplaçant ce qui était connu. */
 async function assurerCours(jour) {
-  if (state.demo || chargees.has(jour)) return;
-  const debut = ajouterJours(jour, -3);
-  const fin = ajouterJours(jour, 10);
+  const debut = lundi(jour);
+  if (state.demo || semainesLues.has(debut)) return;
+  const fin = ajouterJours(debut, 13);
   const liste = await api.cours(debut, fin);
-  const vus = new Set(state.cours.map(c => `${c.debut}${c.matiere}${c.salle}`));
-  for (const cours of liste) {
-    const signature = `${cours.debut}${cours.matiere}${cours.salle}`;
-    if (vus.has(signature)) continue;
-    vus.add(signature);
-    state.cours.push(cours);
-  }
-  for (let i = 0; i <= 13; i += 1) chargees.add(ajouterJours(debut, i));
+  state.cours = [
+    ...state.cours.filter(c => c.debut.slice(0, 10) < debut || c.debut.slice(0, 10) > fin),
+    ...liste,
+  ];
+  for (let i = 0; i < 14; i += 1) state.joursConnus.add(ajouterJours(debut, i));
+  semainesLues.add(debut);
 }
 
-async function changerJour(jour) {
-  if (!jour || jour === state.jour) return;
+/** Les semaines à venir, et trois de plus si des vacances approchent : les contrôles de la rentrée doivent se voir. */
+async function assurerAvenir() {
+  const base = aujourdhui();
+  await assurerCours(base);
+  await assurerCours(ajouterJours(base, 14));
+  if (pauseProche(state.cours, base)) await assurerCours(ajouterJours(base, 28));
+}
+
+async function changerJour(jour, force = false) {
+  if (!jour || (jour === state.jour && !force)) return;
   state.jour = jour;
   try {
     await assurerCours(jour);
+    if (state.modePlanning === 'jour' && (state.prefs.modeAmis || 'clic') !== 'seul') await chargerAmis();
   } catch (erreur) {
     toast(`Emploi du temps indisponible : ${erreur.message}`);
   }
-  if (state.vue === 'Planning') ecrireUrl({ vue: state.vue, jour }, true);
+  if (state.vue !== 'Planning' || state.jour !== jour) return;
+  ecrireUrl({ vue: state.vue, jour }, true);
   planning.rendreJour($('vue'), state);
 }
 
 /* ---------- fiches de détail ---------- */
 
-function detailDevoir(index) {
-  const d = state.devoirs[index];
-  if (!d) return;
-  const u = urgence(d.date, aujourdhui());
-  const fichiers = (d.fichiers || []).length
-    ? `<div class="files">${d.fichiers
-        .map(x =>
-          /^https:/.test(x.url)
-            ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.nom)}</a>`
-            : '',
-        )
-        .join('')}</div>`
-    : '';
+const lignes = paires =>
+  `<div class="detail-lignes">${paires
+    .filter(([, valeur]) => valeur)
+    .map(([nom, valeur]) => `<div class="detail-ligne"><span>${nom}</span><b>${esc(valeur)}</b></div>`)
+    .join('')}</div>`;
+
+/** Bouton vers le plan de révision d'un contrôle à venir. */
+function boutonPlan(matiere, date, texte) {
+  if (date <= aujourdhui()) return '';
+  const existe = state.carnet.plans.some(p => cleExamen(p.matiere, p.date) === cleExamen(matiere, date));
+  return `<button type="button" class="btn" data-action="planifier" data-matiere="${esc(matiere)}" data-date="${date}" data-texte="${esc(texte)}">${existe ? 'Modifier' : 'Planifier'} mes révisions</button>`;
+}
+
+function detailDevoir(d) {
+  const estControle = controle(d);
   ouvrirDetail({
     titre: d.matiere,
-    sous: `Devoir · ${dateCourte(d.date)}`,
-    teinte: teinte(d.matiere),
-    corps: `<p>${esc(d.texte || 'Aucun détail fourni par PRONOTE.')}</p>
-      <div class="detail-lignes">
-        <div class="detail-ligne"><span>Échéance</span><b>${dateCourte(d.date)}</b></div>
-        <div class="detail-ligne"><span>Priorité</span><b>${etiquette(d.matiere)}</b></div>
-        <div class="detail-ligne"><span>État</span><b>${fait(d) ? 'Fait' : 'À faire'}</b></div>
-        <div class="detail-ligne"><span>Délai</span><b>${esc(u.texte)}</b></div>
-      </div>${fichiers}`,
+    sous: `${estControle ? 'Contrôle' : 'Devoir'} · ${dateCourte(d.date)}`,
+    icone: iconeMatiere(d.matiere),
+    corps: `<p class="texte">${esc(d.texte || (d.tache ? 'Aucun détail.' : 'Aucun détail fourni par PRONOTE.'))}</p>${fichiersHtml(d)}
+      ${lignes([
+        ['Échéance', capitalise(dateCourte(d.date))],
+        ['Délai', urgence(d.date, aujourdhui()).texte],
+        ['Priorité', etiquette(d.matiere)],
+        ['État', fait(d) ? 'Fait' : 'À faire'],
+      ])}
+      <div class="row">${estControle ? boutonPlan(d.matiere, d.date, d.texte) : ''}
+      ${d.tache ? `<button type="button" class="btn ghost" data-action="tache-modifier" data-id="${esc(d.tache)}">Modifier</button><button type="button" class="btn ghost danger" data-action="tache-supprimer" data-id="${esc(d.tache)}">Supprimer</button>` : ''}</div>`,
   });
 }
 
-function detailCours(index) {
-  const c = state.cours[index];
-  if (!c) return;
+function detailCours(c) {
   const date = c.debut.slice(0, 10);
   ouvrirDetail({
     titre: c.matiere,
     sous: `Cours · ${dateCourte(date)}`,
-    teinte: teinte(c.matiere),
-    corps: `<div class="detail-lignes">
-        <div class="detail-ligne"><span>Horaire</span><b>${heure(c.debut)} – ${heure(c.fin)}</b></div>
-        ${c.salle ? `<div class="detail-ligne"><span>Salle</span><b>${esc(c.salle)}</b></div>` : ''}
-        ${c.prof ? `<div class="detail-ligne"><span>Professeur</span><b>${esc(c.prof)}</b></div>` : ''}
-        <div class="detail-ligne"><span>Contrôle</span><b>${c.controle ? 'Oui' : 'Non'}</b></div>
-        <div class="detail-ligne"><span>Statut</span><b>${c.annule ? 'Annulé' : 'Confirmé'}</b></div>
-      </div>`,
+    icone: iconeMatiere(c.matiere),
+    corps: `${lignes([
+      ['Horaire', `${heure(c.debut)} – ${heure(c.fin)}`],
+      ['Salle', c.salle],
+      ['Professeur', c.prof],
+      ['Contrôle', c.controle ? 'Oui' : 'Non'],
+      ['Statut', c.annule ? 'Annulé' : 'Confirmé'],
+    ])}<div class="row">${c.controle && !c.annule ? boutonPlan(c.matiere, date, 'Contrôle en cours') : ''}</div>`,
   });
 }
 
-function detailNote(index) {
-  const n = state.notes[index];
-  if (!n) return;
+function detailNote(n) {
   ouvrirDetail({
     titre: n.matiere,
     sous: `Note · ${dateCourte(n.date)}`,
-    teinte: teinte(n.matiere),
-    corps: `<div class="detail-note"><b>${f(v20(n))}</b><small>/20</small></div>
-      <div class="detail-lignes">
-        <div class="detail-ligne"><span>Note brute</span><b>${f(n.note)} / ${f(n.sur)}</b></div>
-        <div class="detail-ligne"><span>Coefficient</span><b>${f(n.coef ?? 1)}</b></div>
-        ${n.classe != null ? `<div class="detail-ligne"><span>Moyenne de classe</span><b>${f(n.classe)} / ${f(n.sur)}</b></div>` : ''}
-        <div class="detail-ligne"><span>Date</span><b>${dateCourte(n.date)}</b></div>
-      </div>
-      ${n.commentaire ? `<p>${esc(n.commentaire)}</p>` : ''}`,
+    icone: iconeMatiere(n.matiere),
+    corps: `<p class="hero-note"><b>${n.note == null || !n.sur ? '–' : f(v20(n))}</b><span>/20</span></p>
+      ${n.commentaire ? `<p class="texte">${esc(n.commentaire)}</p>` : ''}
+      ${lignes([
+        ['Note brute', `${f(n.note)} / ${f(n.sur)}`],
+        ['Coefficient', f(n.coef ?? 1)],
+        ['Moyenne de classe', n.classe == null ? '' : `${f(n.classe)} / ${f(n.sur)}`],
+        ['Date', capitalise(dateCourte(n.date))],
+      ])}
+      ${state.notes.some(x => x.matiere === n.matiere) ? `<div class="row"><button type="button" class="btn ghost" data-action="matiere" data-matiere="${esc(n.matiere)}">Toutes mes notes de ${esc(n.matiere)}</button></div>` : ''}`,
   });
 }
 
-function revelerNote(index) {
-  const note = state.notes[index];
-  if (!note || !estVerrouillee(note, state.revelees)) return false;
+function revelerNote(note) {
   ouvrirRoulette(note, {
     onFin: () => {
       const marque = signature(note);
@@ -292,15 +397,36 @@ function revelerNote(index) {
       toast(`Note de ${note.matiere} révélée`);
     },
   });
-  return true;
 }
 
-function ouvrirFiche(type, index, extra) {
-  if (type === 'note' && revelerNote(index)) return;
-  if (type === 'devoir') detailDevoir(index);
-  else if (type === 'cours') detailCours(index);
-  else if (type === 'note') detailNote(index);
-  else if (extra) ouvrirDetail(extra);
+function ouvrirFiche(type, index) {
+  const element = {
+    devoir: state.devoirs,
+    cours: state.cours,
+    note: state.notes,
+    'note-annee': state.toutesNotes ?? state.notes,
+  }[type]?.[index];
+  if (!element) return;
+  if (type === 'devoir') detailDevoir(element);
+  else if (type === 'cours') detailCours(element);
+  else if (estVerrouillee(element, state.revelees)) revelerNote(element);
+  else detailNote(element);
+}
+
+async function ouvrirInformation(index) {
+  const info = state.informations[index];
+  const fiche = corps =>
+    ouvrirDetail({ titre: info.titre || 'Information', sous: [info.auteur, info.date && dateCourte(info.date)].filter(Boolean).join(' · '), corps });
+  fiche('<p class="muet">Chargement…</p>');
+  let texte;
+  try {
+    texte = state.demo ? TEXTE_INFORMATION : (await api.texteInformation(info.id)).texte;
+  } catch (erreur) {
+    texte = `Lecture impossible : ${erreur.message}`;
+  }
+  // La fiche a pu être fermée, ou une autre ouverte, pendant l'attente.
+  if (!detailOuvert() || $('detail-titre').textContent !== (info.titre || 'Information')) return;
+  fiche(`<p class="texte">${esc(texte || 'Aucun texte.')}</p>${info.sondage ? '<p class="aide">Réponds à ce sondage dans PRONOTE.</p>' : ''}`);
 }
 
 /* ---------- données ---------- */
@@ -308,84 +434,97 @@ function ouvrirFiche(type, index, extra) {
 function appliquerCache(cache) {
   state.eleve = cache.eleve || state.eleve;
   state.periode = cache.periode || null;
-  state.notes = Array.isArray(cache.notes) ? cache.notes : [];
+  state.notes = cache.notes;
+  state.notesCourantes = cache.notes;
   state.revelees = reveleesInitiales(state.eleve, state.notes);
-  state.devoirs = Array.isArray(cache.devoirs) ? cache.devoirs : [];
+  state.devoirsPronote = Array.isArray(cache.devoirsPronote) ? cache.devoirsPronote : [];
   state.cours = Array.isArray(cache.cours) ? cache.cours : [];
+  state.joursConnus = new Set(cache.joursConnus || []);
+  state.conges = cache.conges || [];
   state.prefs = { objectif: 14, modeAmis: 'clic', ...(cache.prefs || {}) };
   state.faits = cache.faits || {};
+  poser(cache.carnet || {});
   state.horsLigne = true;
 }
 
+const lireDevoirs = () => api.devoirs(ajouterJours(aujourdhui(), -7), ajouterJours(aujourdhui(), 45));
+
+/** Devoirs à venir, et ceux d'une semaine passée qui restent à faire. */
+const garderDevoirs = liste => liste.filter(d => d.date >= aujourdhui() || !fait(d));
+
 async function chargerDonnees() {
-  const debut = aujourdhui();
-  const [notes, listeDevoirs, etat, periodes] = await Promise.all([
+  const [donnees, listeDevoirs, etat, periodes, conges] = await Promise.all([
     api.notes(),
-    api.devoirs(debut, ajouterJours(debut, 14)),
+    lireDevoirs(),
     api.etat(),
     api.periodes().catch(() => ({ periodes: [] })),
+    api.conges().catch(() => []),
   ]);
-  state.notes = notes.notes;
+  state.notes = donnees.notes;
+  state.notesCourantes = donnees.notes;
+  state.periode = donnees.periode;
+  state.periodes = periodes.periodes || [];
+  state.conges = conges;
   state.revelees = reveleesInitiales(state.eleve, state.notes);
   try {
     const distantes = await api.notesRevelees();
-    const fusion = new Set([...state.revelees, ...(distantes.signatures || [])]);
-    state.revelees = [...fusion];
+    state.revelees = [...new Set([...state.revelees, ...(distantes.signatures || [])])];
     ecrireRevelees(state.eleve, state.revelees);
   } catch {
     /* hors ligne : on garde les révélations locales */
   }
-  state.periode = notes.periode;
-  state.periodes = periodes.periodes || [];
-  state.devoirs = listeDevoirs;
-  state.prefs = { objectif: 14, ...etat.prefs };
+  state.prefs = { objectif: 14, modeAmis: 'clic', ...etat.prefs };
   state.faits = etat.devoirs_faits;
+  state.devoirsPronote = garderDevoirs(listeDevoirs);
   state.abonnes = etat.abonnes ?? 0;
   state.veille = Boolean(etat.veille);
+  await lireCarnet();
   state.horsLigne = false;
 }
 
 async function notifier(texte) {
   toast(texte);
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
   try {
     const enregistrement = await navigator.serviceWorker?.getRegistration();
-    if (enregistrement?.showNotification) {
-      await enregistrement.showNotification('Moyeo', {
-        body: texte,
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-192.png',
-        tag: 'moyeo',
-      });
-    } else {
-      new Notification('Moyeo', { body: texte, icon: '/icons/icon-192.png' });
-    }
+    await enregistrement?.showNotification('Moyeo', {
+      body: texte,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: 'moyeo',
+    });
   } catch {
     /* notification refusée par le système */
   }
 }
 
+const empreinteDonnees = () => JSON.stringify([state.notes, state.devoirs, state.cours]);
+
 async function rafraichir(manuel = false) {
-  if (state.demo) return;
+  if (state.demo || $('app').hidden) return;
   try {
-    const debut = aujourdhui();
-    const [notes, listeDevoirs] = await Promise.all([
-      api.notesPeriode(state.periodeChoisie),
-      api.devoirs(debut, ajouterJours(debut, 14)),
-    ]);
-    const signature = liste => JSON.stringify(liste.map(x => [x.matiere, x.date, x.note, x.texte]));
-    const notesChangees = signature(notes.notes) !== signature(state.notes);
-    const devoirsChanges = signature(listeDevoirs) !== signature(state.devoirs);
-    state.notes = notes.notes;
-    state.periode = notes.periode;
-    state.devoirs = listeDevoirs;
-    if (notesChangees) notifier('Du nouveau dans tes notes');
-    if (notesChangees || devoirsChanges || manuel) rendre();
-    if (!state.enLigne || state.horsLigne) {
-      state.enLigne = true;
-      state.horsLigne = false;
-      rendreEtat('à jour', 'accent');
+    const avant = empreinteDonnees();
+    const anciennes = new Set(state.notes.map(signature));
+    const periode = state.periodeChoisie;
+    const [donnees, listeDevoirs] = await Promise.all([api.notesPeriode(periode), lireDevoirs()]);
+    if (periode === state.periodeChoisie) {
+      state.notes = donnees.notes;
+      state.periode = donnees.periode;
+      if (!periode) state.notesCourantes = donnees.notes;
+      if (donnees.notes.some(n => n.note != null && !anciennes.has(signature(n)))) notifier('Du nouveau dans tes notes');
     }
+    state.devoirsPronote = garderDevoirs(listeDevoirs);
+    semainesLues.clear();
+    chargeLe.clear();
+    await assurerAvenir();
+    if (state.vue === 'Planning') await assurerCours(state.jour);
+    await synchroniser();
+    await lireCarnet();
+    if (manuel && CHARGEMENTS[state.vue] && !state.matiere) await chargerVue(true);
+    else if (avant !== empreinteDonnees() || manuel) rendreDiscret();
+    state.enLigne = true;
+    state.horsLigne = false;
+    rendreEtat('à jour', 'accent');
     if (manuel) toast('Données à jour');
   } catch (erreur) {
     if (erreur.status === 401) {
@@ -394,7 +533,7 @@ async function rafraichir(manuel = false) {
       clearInterval(minuteur);
       return;
     }
-    if (state.enLigne) {
+    if (state.enLigne || manuel) {
       state.enLigne = false;
       rendreEtat('hors ligne', 'warn');
       toast(`Rafraîchissement impossible : ${erreur.message}`);
@@ -402,84 +541,51 @@ async function rafraichir(manuel = false) {
   }
 }
 
-function demarrerPolling() {
-  clearInterval(minuteur);
-  minuteur = setInterval(() => rafraichir(false), 9e5);
+function ouvrirApplication(eleve) {
+  montrer('app');
+  $('eleve').textContent = eleve;
+  $('nav').hidden = false;
 }
 
-function squelette() {
-  return `<section class="squelette" aria-hidden="true">
-    <span class="sk sk-titre"></span>
-    <span class="sk sk-bloc"></span>
-    <span class="sk sk-ligne"></span>
-    <span class="sk sk-ligne court"></span>
-    <span class="sk sk-bloc"></span>
-  </section>`;
+/** Affiche la section demandée par l'adresse, une fois les données là. */
+async function premiereVue() {
+  const { vue, jour, matiere } = lireUrl();
+  await aller(vue, { jour, matiere, force: true, remplacer: true });
 }
 
 async function demarrer() {
   const session = await api.session();
   state.eleve = session.eleve;
-  $('accueil').hidden = true;
-  $('login').hidden = true;
-  $('app').hidden = false;
-  $('eleve').textContent = session.eleve;
+  ouvrirApplication(session.eleve);
   $('vue').innerHTML = squelette();
   try {
     await chargerDonnees();
+    rendreEtat('à jour', 'accent');
   } catch (erreur) {
     const cache = restaurer();
-    if (!cache) throw erreur;
+    if (!cache || cache.eleve !== session.eleve) throw erreur;
     appliquerCache(cache);
     rendreEtat('hors ligne', 'warn');
   }
-  await assurerCours(state.jour).catch(() => {});
-  try {
-    const etatAdmin = await api.adminSession();
-    state.admin = Boolean(etatAdmin.connecte);
-  } catch {
-    state.admin = false;
-  }
-  const { vue, jour } = lireUrl();
-  if (jour) state.jour = jour;
-  state.vue = vue;
-  if (vue === 'Planning' && (state.prefs.modeAmis || 'clic') !== 'seul') await chargerAmis();
-  rendre();
-  demarrerPolling();
+  assembler();
+  await assurerAvenir().catch(erreur => toast(`Emploi du temps indisponible : ${erreur.message}`));
+  await premiereVue();
+  clearInterval(minuteur);
+  minuteur = setInterval(rafraichir, 9e5);
+  verifierAbonnement();
 }
 
 /* ---------- installation et notifications ---------- */
 
-const estIOS = () =>
-  /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
-const installee = () =>
-  window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-
 let invite = null;
 
 function afficherInstall(force = false) {
-  const bandeau = $('install');
-  const aide = $('install-aide');
-  const action = $('install-action');
-  if (installee()) {
-    bandeau.hidden = true;
-    return;
-  }
-  if (estIOS()) {
-    aide.textContent = "Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ».";
-    action.hidden = true;
-  } else if (invite) {
-    aide.textContent = 'Plein écran, démarrage rapide, notifications.';
-    action.hidden = false;
-  } else if (!force) {
-    return;
-  } else {
-    aide.textContent = "Menu du navigateur, puis « Installer l'application ».";
-    action.hidden = true;
-  }
-  bandeau.hidden = false;
+  if (reglages.installee() || (!invite && !force)) return;
+  $('install-aide').textContent = invite
+    ? 'Sa propre fenêtre, démarrage rapide, notifications.'
+    : "Menu du navigateur, puis « Installer » ou « Ajouter à l'écran d'accueil ».";
+  $('install-action').hidden = !invite;
+  $('install').hidden = false;
 }
 
 window.addEventListener('beforeinstallprompt', evenement => {
@@ -489,9 +595,8 @@ window.addEventListener('beforeinstallprompt', evenement => {
 });
 
 $('install-action').addEventListener('click', async () => {
-  if (!invite) return;
-  invite.prompt();
-  await invite.userChoice.catch(() => {});
+  invite?.prompt();
+  await invite?.userChoice.catch(() => {});
   invite = null;
   $('install').hidden = true;
 });
@@ -501,68 +606,50 @@ $('install-fermer').addEventListener('click', () => {
   localStorage.setItem('install-vu', '1');
 });
 
-function majNotifications() {
-  if (!('Notification' in window)) return majNotifEtat('non prises en charge ici');
-  if (Notification.permission === 'granted') {
-    return majNotifEtat(state.abonnes ? `activées · ${state.abonnes} appareil(s)` : 'activées');
+async function verifierAbonnement() {
+  try {
+    const enregistrement = await navigator.serviceWorker?.getRegistration();
+    state.abonneIci = Boolean(await enregistrement?.pushManager?.getSubscription()) && state.abonnes > 0;
+  } catch {
+    state.abonneIci = false;
   }
-  if (Notification.permission === 'denied') return majNotifEtat('refusées dans les réglages');
-  majNotifEtat(
-    estIOS() && !installee() ? "après installation sur l'écran d'accueil" : 'toucher pour activer',
-  );
+  if (['Reveil', 'Reglages'].includes(state.vue)) rendreDiscret();
 }
 
 async function demanderNotifications() {
-  if (!('Notification' in window)) return toast('Notifications non prises en charge ici.');
-  if (!window.isSecureContext) return toast('Les notifications demandent HTTPS.');
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') {
-    majNotifications();
-    return toast('Notifications refusées.');
+  if ((await Notification.requestPermission()) !== 'granted') {
+    toast('Notifications refusées.');
+    return rendre();
   }
   try {
     await abonnerPush();
-    majNotifications();
-    toast('Notifications activées : tu seras prévenu à chaque nouvelle note.');
+    state.abonneIci = true;
+    toast('Notifications activées sur cet appareil.');
   } catch (erreur) {
-    majNotifications();
     toast(`Abonnement impossible : ${erreur.message}`);
   }
+  rendre();
 }
 
 const base64Url = texte => {
-  const normalise = (texte + '='.repeat((4 - (texte.length % 4)) % 4))
-    .replace(/-/g, '+')
-    .replace(/_/g, '/');
-  const binaire = atob(normalise);
-  return Uint8Array.from(binaire, c => c.charCodeAt(0));
+  const normalise = (texte + '='.repeat((4 - (texte.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(normalise), c => c.charCodeAt(0));
 };
 
 async function abonnerPush() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    throw new Error('Push non pris en charge sur cet appareil');
-  }
   const enregistrement = await navigator.serviceWorker.ready;
   const { cle } = await api.clePush();
-  const existant = await enregistrement.pushManager.getSubscription();
   const abonnement =
-    existant ||
-    (await enregistrement.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: base64Url(cle),
-    }));
-  await api.abonner({ ...abonnement.toJSON(), appareil: navigator.userAgent.slice(0, 110) });
-  return abonnement;
+    (await enregistrement.pushManager.getSubscription()) ||
+    (await enregistrement.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64Url(cle) }));
+  const { abonnes } = await api.abonner({ ...abonnement.toJSON(), appareil: navigator.userAgent.slice(0, 110) });
+  state.abonnes = abonnes ?? 1;
 }
 
 async function testerNotifications() {
   try {
-    const resultat = await api.testerPush();
-    toast(
-      resultat.envoyes
-        ? `Notification de test envoyée à ${resultat.envoyes} appareil(s).`
-        : "Aucun appareil abonné : active d'abord les notifications.",
-    );
+    const { envoyes } = await api.testerPush();
+    toast(envoyes ? `Notification envoyée à ${pluriel(envoyes, 'appareil')}.` : "L'envoi a échoué : désactive puis réactive les notifications.");
   } catch (erreur) {
     toast(`Envoi impossible : ${erreur.message}`);
   }
@@ -575,7 +662,9 @@ installerActions({
   changerJour,
   rendre,
   chargerAmis,
+  chargerVue,
   ouvrirFiche,
+  ouvrirInformation,
   appliquerFiltre,
   rafraichir,
   chargerPeriode,
@@ -583,23 +672,19 @@ installerActions({
   testerNotifications,
   afficherInstall,
 });
-
-installerRouteur(aller);
-
-window.addEventListener('resize', placerLueur);
-$('nav').addEventListener('scroll', placerLueur, { passive: true });
-window.addEventListener(
-  'scroll',
-  () => $('nav')?.classList.toggle('defile', window.scrollY > 8),
-  { passive: true },
-);
+installerGraphes($('vue'));
+installerRouteur((vue, options) => {
+  if (!$('app').hidden) aller(vue, options);
+});
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !state.demo) rafraichir(false);
+  if (document.visibilityState === 'visible') rafraichir();
 });
-window.addEventListener('online', () => {
-  if (!state.demo) rafraichir(true);
-});
+window.addEventListener('online', () => rafraichir(true));
+// Le cours du moment et les heures restantes avancent avec l'horloge.
+setInterval(() => {
+  if (!$('app').hidden && !document.hidden && state.vue === 'Accueil') rendreDiscret();
+}, 6e4);
 
 $('login').addEventListener('submit', async evenement => {
   evenement.preventDefault();
@@ -607,137 +692,38 @@ $('login').addEventListener('submit', async evenement => {
   message.classList.remove('bad');
   message.textContent = 'Connexion...';
   try {
-    await api.connexion({
-      url: $('url').value,
-      identifiant: $('identifiant').value,
-      mdp: $('mdp').value,
-    });
+    await api.connexion({ url: $('url').value, identifiant: $('identifiant').value, mdp: $('mdp').value });
     $('mdp').value = '';
     await demarrer();
   } catch (erreur) {
+    montrer('login');
     message.classList.add('bad');
     message.textContent =
-      erreur.status === 401
-        ? 'Identifiants refusés par PRONOTE.'
-        : `Connexion impossible : ${erreur.message}`;
+      erreur.status === 401 ? 'Identifiants refusés par PRONOTE.' : `Connexion impossible : ${erreur.message}`;
   }
 });
 
 $('demo').addEventListener('click', () => {
-  const jour = n => ajouterJours(aujourdhui(), n);
-  const note = (matiere, valeur, classe, decalage) => ({
-    matiere,
-    note: valeur,
-    classe,
-    sur: 20,
-    coef: 1,
-    date: jour(decalage),
-  });
-  state.demo = true;
-  state.eleve = 'Démo';
-  state.periode = { nom: 'Trimestre 1', debut: jour(-60), fin: jour(30) };
-  state.notes = [
-    note('Maths', 11, 12, -20),
-    note('Anglais', 15, 13, -10),
-    note('Maths', 16, 12, -2),
-    note('Histoire', 13, 12, -5),
-    note('Physique', 16, 11, 0),
-  ];
-  state.revelees = state.notes.slice(0, -1).map(signature);
-  state.devoirs = [
-    { matiere: 'Maths', texte: 'Contrôle sur les fonctions', date: jour(2), fait: false, fichiers: [] },
-    { matiere: 'Anglais', texte: 'Lire le chapitre 4', date: jour(1), fait: false, fichiers: [] },
-    { matiere: 'Physique', texte: 'Exercices 12 à 18 page 74', date: jour(1), fait: false, fichiers: [] },
-    { matiere: 'Philosophie', texte: 'Lire le texte de Kant', date: jour(3), fait: false, fichiers: [] },
-  ];
-  state.cours = [
-    { matiere: 'Anglais', debut: `${jour(0)}T09:00`, fin: `${jour(0)}T10:00`, salle: 'B12', annule: false, controle: false, prof: 'Mme Durand' },
-    { matiere: 'Maths', debut: `${jour(0)}T10:15`, fin: `${jour(0)}T11:15`, salle: 'A04', annule: false, controle: true, prof: 'M. Petit' },
-    { matiere: 'Histoire', debut: `${jour(0)}T14:00`, fin: `${jour(0)}T15:00`, salle: 'C21', annule: true, controle: false, prof: '' },
-    { matiere: 'Maths', debut: `${jour(1)}T08:00`, fin: `${jour(1)}T09:00`, salle: 'A04', annule: false, controle: false, prof: 'M. Petit' },
-    { matiere: 'SVT', debut: `${jour(2)}T11:30`, fin: `${jour(2)}T12:30`, salle: 'Labo', annule: false, controle: false, prof: '' },
-    { matiere: 'Français', debut: `${jour(3)}T09:00`, fin: `${jour(3)}T10:00`, salle: 'D02', annule: false, controle: false, prof: '' },
-  ];
-  state.prefs = { objectif: 14, modeAmis: 'clic' };
-  state.faits = {};
-  state.sim = [];
-  state.jour = aujourdhui();
-  state.partages = [];
-  state.code = '';
-  state.dureePartage = 7;
-  state.notesPartage = false;
-  state.admin = false;
-  state.adminComptes = null;
-  state.absences = {
-    absences: [
-      { debut: `${jour(-6)}T08:00`, fin: `${jour(-6)}T12:00`, justifiee: true, heures: '4', jours: 0, motifs: ['Maladie'] },
-    ],
-    retards: [{ date: `${jour(-3)}T08:05`, minutes: 5, justifie: false, motifs: ['Transport'] }],
-    punitions: [],
-  };
-  state.amis = [
-    { id: 'demo-lea', libelle: 'Léa', url: '', code: '482913', notes: true, cree: '', maj: '' },
-    { id: 'demo-tom', libelle: 'Tom', url: '', code: '715204', notes: false, cree: '', maj: '' },
-  ];
-  state.amisCours = [
-    {
-      id: 'demo-lea',
-      libelle: 'Léa',
-      eleve: 'Léa',
-      erreur: '',
-      cours: [
-        { matiere: 'Maths', debut: `${jour(0)}T09:00`, fin: `${jour(0)}T11:00`, salle: 'A04', prof: 'M. Petit', classe: '2nde B', annule: false, controle: false, absent: false },
-        { matiere: 'SVT', debut: `${jour(0)}T14:00`, fin: `${jour(0)}T16:00`, salle: 'Labo', prof: 'Mme Roux', classe: '2nde B', annule: false, controle: false, absent: false },
-      ],
-    },
-    {
-      id: 'demo-tom',
-      libelle: 'Tom',
-      eleve: 'Tom',
-      erreur: '',
-      cours: [
-        { matiere: 'Français', debut: `${jour(0)}T10:00`, fin: `${jour(0)}T12:00`, salle: 'D02', prof: 'M. Blanc', classe: '2nde A', annule: false, controle: false, absent: false },
-        { matiere: 'Anglais', debut: `${jour(0)}T15:00`, fin: `${jour(0)}T16:00`, salle: 'B12', prof: 'Mme Durand', classe: '2nde A', annule: false, controle: false, absent: false },
-      ],
-    },
-  ];
-  state.classement = {
-    matieres: [
-      { matiere: 'Anglais', rangs: [{ nom: 'Léa', moyenne: 16.5, moi: false }, { nom: 'Démo', moyenne: 15, moi: true }, { nom: 'Tom', moyenne: 11, moi: false }] },
-      { matiere: 'Maths', rangs: [{ nom: 'Léa', moyenne: 17, moi: false }, { nom: 'Démo', moyenne: 13.5, moi: true }, { nom: 'Tom', moyenne: 9.5, moi: false }] },
-    ],
-    ignores: [],
-  };
-  $('accueil').hidden = true;
-  $('login').hidden = true;
-  $('app').hidden = false;
-  $('eleve').textContent = 'Démo';
-  rendre();
+  installerDemo();
+  ouvrirApplication('Mode démo : données fictives');
+  rendreEtat('démo', 'accent');
+  premiereVue();
 });
 
 (async () => {
-  const theme = localStorage.getItem('moyeo-theme');
-  if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  }
-  majNotifications();
-  if (!localStorage.getItem('install-vu')) setTimeout(() => afficherInstall(), 1200);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try {
     await demarrer();
   } catch (erreur) {
     const cache = restaurer();
     if (erreur.status === 0 && cache) {
       appliquerCache(cache);
-      $('accueil').hidden = true;
-      $('login').hidden = true;
-      $('app').hidden = false;
-      $('eleve').textContent = cache.eleve || 'Hors ligne';
+      ouvrirApplication(cache.eleve || 'Hors ligne');
       rendreEtat('hors ligne', 'warn');
-      rendre();
+      await premiereVue();
       return;
     }
-    montrerAccueil();
+    montrer('accueil');
     if (erreur.status !== 401) {
       $('accueil-msg').textContent = `Serveur injoignable : ${erreur.message}`;
       $('accueil-msg').classList.add('bad');

@@ -1,112 +1,276 @@
 import { api } from './api.js';
-import { state, aujourdhui } from './state.js';
-import { ajouterJours, esc } from './lib/format.js';
-import { toast, ouvrirSheet, fermerDetail } from './ui.js';
+import { state, aujourdhui, objectif, objectifDe } from './state.js';
+import { ajouterJours, esc, hhmm, lireNombre, lundi, minutes, pluriel } from './lib/format.js';
+import { cle } from './lib/grades.js';
+import { cleExamen, joursDeRevision, repartir, seancesConseillees } from './lib/revisions.js';
+import { iconeMatiere } from './lib/matiere.js';
+import { modifierCarnet } from './carnet.js';
+import { toast, ouvrirDetail, fermerDetail } from './ui.js';
 import * as planning from './views/planning.js';
 import * as simulateur from './views/simulateur.js';
 import * as orientation from './views/orientation.js';
+import * as revisions from './views/revisions.js';
+import * as objectifs from './views/objectifs.js';
+import * as bac from './views/bac.js';
+import * as tache from './views/tache.js';
+import { listeHtml } from './views/notes.js';
 
 const $ = id => document.getElementById(id);
+const borner = (v, min, max) => Math.min(max, Math.max(min, v));
 
 export function installerActions(deps) {
-  const { aller, changerJour, rendre, chargerAmis, ouvrirFiche, appliquerFiltre, rafraichir, chargerPeriode } =
-    deps;
+  const { aller, changerJour, rendre, chargerAmis, chargerVue, ouvrirFiche } = deps;
 
-  $('vue').addEventListener('click', async evenement => {
-    if (evenement.target.closest('[data-stop]')) return;
+  /** Change le carnet, puis l'affichage. L'envoi au serveur suit. */
+  const changer = modification => {
+    modifierCarnet(modification);
+    rendre();
+  };
 
-    const fiche = evenement.target.closest('[data-detail]');
-    if (fiche) {
-      ouvrirFiche(fiche.dataset.detail, Number(fiche.dataset.index));
-      return;
+  /** Exécute un appel au serveur et dit clairement s'il échoue. */
+  const tenter = async (echec, action) => {
+    try {
+      await action();
+      return true;
+    } catch (erreur) {
+      toast(`${echec} : ${erreur.message}`);
+      return false;
     }
+  };
 
-    const bouton = evenement.target.closest('[data-action]');
-    if (!bouton) return;
-    const action = bouton.dataset.action;
+  /* ---------- formulaires du carnet ---------- */
 
-    if (action === 'jour') await changerJour(bouton.dataset.jour);
-    else if (action === 'jour-rel')
-      await changerJour(ajouterJours(state.jour, Number(bouton.dataset.delta)));
-    else if (action === 'aujourdhui') await changerJour(aujourdhui());
-    else if (action === 'aller') aller(bouton.dataset.vue);
-    else if (action === 'vue-planning') {
-      state.modePlanning = bouton.dataset.mode === 'semaine' ? 'semaine' : 'jour';
+  const ouvrirTache = t =>
+    ouvrirDetail({
+      titre: t.id ? 'Modifier' : 'Ajouter un devoir ou un contrôle',
+      sous: 'Mon carnet',
+      corps: tache.formulaire(
+        t,
+        [...new Set([...state.notes, ...state.cours, ...state.devoirs].map(x => x.matiere))].sort((a, b) => a.localeCompare(b, 'fr')),
+      ),
+    });
+
+  /** Plan en cours de préparation dans la fiche ouverte. */
+  let brouillon = null;
+  const memePlan = d => p => cleExamen(p.matiere, p.date) === cleExamen(d.matiere, d.date);
+
+  const montrerPlan = () =>
+    ouvrirDetail({
+      titre: brouillon.matiere,
+      sous: 'Planifier mes révisions',
+      icone: iconeMatiere(brouillon.matiere),
+      corps: revisions.formulaire(brouillon),
+    });
+
+  const enregistrerPlan = plan => m => {
+    m.plans = [...m.plans.filter(p => !memePlan(plan)(p)), plan];
+  };
+
+  const ouvrirObjectif = matiere =>
+    ouvrirDetail({
+      titre: matiere || 'Objectif général',
+      sous: 'Moyenne à atteindre',
+      icone: matiere ? iconeMatiere(matiere) : '',
+      corps: objectifs.formulaire(matiere ? objectifDe(matiere) : objectif(), matiere),
+    });
+
+  /* ---------- clics ---------- */
+
+  const CLICS = {
+    aller: d => aller(d.vue),
+    matiere: d => {
+      fermerDetail();
+      aller('Notes', { matiere: d.matiere });
+    },
+    reessayer: () => chargerVue(true),
+
+    jour: d => {
+      const vueJour = state.modePlanning === 'semaine' && d.ouvrir;
+      if (vueJour) state.modePlanning = 'jour';
+      if (vueJour) rendre();
+      return changerJour(d.jour, Boolean(vueJour));
+    },
+    'jour-rel': d => changerJour(ajouterJours(state.jour, Number(d.delta) * (state.modePlanning === 'semaine' ? 7 : 1))),
+    aujourdhui: () => changerJour(aujourdhui()),
+    'vue-planning': d => {
+      state.modePlanning = d.valeur;
       rendre();
-    } else if (action === 'mode-amis') {
-      const mode = bouton.dataset.mode;
-      state.prefs = { ...state.prefs, modeAmis: mode };
-      if (mode !== 'seul') await chargerAmis();
-      if (!state.demo) {
-        api.prefs({ objectif: state.prefs.objectif, modeAmis: mode }).catch(() => {});
-      }
+      return changerJour(state.jour, true);
+    },
+    'mode-amis': async d => {
+      state.prefs = { ...state.prefs, modeAmis: d.valeur };
+      if (!state.demo) api.prefs({ modeAmis: d.valeur }).catch(() => {});
+      if (d.valeur !== 'seul') await chargerAmis();
       rendre();
-    } else if (action === 'libre-qui') {
-      const debut = Number(bouton.dataset.debut);
-      const fin = Number(bouton.dataset.fin);
-      const heure = m =>
-        `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      if (!state.demo && !(state.amisCours || []).length) await chargerAmis();
+    },
+    'libre-qui': async d => {
+      const [debut, fin] = [Number(d.debut), Number(d.fin)];
+      if (!state.demo && !state.amisCours.length) await chargerAmis();
       const gens = planning.quiEstLibre(state, state.jour, debut, fin);
-      const lignes = gens
-        .map(g => {
-          const plages = g.creneaux.map(c => `${heure(c.debut)} – ${heure(c.fin)}`).join(', ');
-          const occupe = g.occupations[0];
-          const statut = g.erreur
-            ? esc(g.erreur)
-            : g.libre
-              ? 'libre'
-              : g.creneaux.length
-                ? `libre ${plages}`
-                : `en cours${occupe ? ` · ${esc(occupe.titre)} ${heure(occupe.debut)} – ${heure(occupe.fin)}` : ''}`;
-          return `<div class="libre-ligne"><b>${esc(g.nom)}</b><span class="chip${g.libre ? ' accent' : ''}">${statut}</span></div>`;
-        })
-        .join('');
+      const plage = x => `${hhmm(x.debut)} – ${hhmm(x.fin)}`;
+      const statut = g => {
+        if (g.erreur) return esc(g.erreur);
+        if (g.libre) return 'libre';
+        if (g.creneaux.length) return `libre ${g.creneaux.map(plage).join(', ')}`;
+        const cours = g.occupations[0];
+        return `en cours${cours ? ` · ${esc(cours.titre)} ${plage(cours)}` : ''}`;
+      };
       const disponibles = gens.filter(g => g.creneaux.length).length;
-      const corps = gens.length
-        ? `<p>${disponibles} personne${disponibles > 1 ? 's' : ''} disponible${disponibles > 1 ? 's' : ''} sur ${gens.length}.</p><div class="libre-liste">${lignes}</div>`
-        : `<p>Aucun ami enregistré. Ajoute un code de partage dans l'onglet Partage.</p>`;
-      ouvrirFiche('libre', 0, {
+      ouvrirDetail({
         titre: 'Qui est libre ?',
-        sous: `Temps libre · ${heure(debut)} – ${heure(fin)}`,
-        corps,
+        sous: `Temps libre · ${plage({ debut, fin })}`,
+        corps: gens.length
+          ? `<p>${disponibles} sur ${gens.length} ${disponibles > 1 ? 'sont disponibles' : 'est disponible'}.</p><div class="libre-liste">${gens
+              .map(g => `<div class="libre-ligne"><b>${esc(g.nom)}</b><span class="chip${g.libre ? ' accent' : ''}">${statut(g)}</span></div>`)
+              .join('')}</div>`
+          : '<p>Aucun ami enregistré. Ajoute un code de partage dans la section Amis.</p>',
       });
-    } else if (action === 'ami-supprimer') {
+    },
+
+    'tache-nouvelle': d => ouvrirTache({ date: ajouterJours(aujourdhui(), 1), controle: Boolean(d.controle) }),
+    'tache-modifier': d => ouvrirTache(state.carnet.taches.find(t => t.id === d.id)),
+    'tache-supprimer': d => {
+      changer(m => {
+        m.taches = m.taches.filter(t => t.id !== d.id);
+      });
+      fermerDetail();
+      toast('Supprimé de ton carnet');
+    },
+
+    planifier: d => {
+      const ancien = state.carnet.plans.find(memePlan(d));
+      const faites = ancien?.seances.filter(s => s.faite) ?? [];
+      brouillon = {
+        matiere: d.matiere,
+        date: d.date,
+        texte: ancien?.texte ?? d.texte ?? '',
+        minutes: ancien?.minutes ?? 30,
+        heure: ancien?.heure ?? 18 * 60,
+        faites,
+      };
+      const reste = ancien ? ancien.seances.length - faites.length : seancesConseillees(aujourdhui(), d.date);
+      brouillon.nombre = borner(reste, 1, revisions.maximumPlan(brouillon));
+      montrerPlan();
+    },
+    'plan-nombre': d => {
+      brouillon.nombre = borner(brouillon.nombre + Number(d.delta), 1, revisions.maximumPlan(brouillon));
+      montrerPlan();
+    },
+    'plan-supprimer': d => {
+      changer(m => {
+        m.plans = m.plans.filter(p => !memePlan(d)(p));
+      });
+      toast('Plan supprimé');
+    },
+    'plan-rattraper': d =>
+      changer(m => {
+        const plan = m.plans.find(memePlan(d));
+        if (plan) plan.seances = repartir(plan.seances, aujourdhui(), plan.date);
+      }),
+
+    viser: d => {
+      state.viser.generale = Boolean(d.valeur);
+      rendre();
+    },
+    'viser-nombre': d => {
+      state.viser.nombre = borner(state.viser.nombre + Number(d.delta), 1, 6);
+      rendre();
+    },
+    'objectif-general': () => ouvrirObjectif(''),
+    'objectif-matiere': d => ouvrirObjectif(d.matiere),
+    'objectif-effacer': d => {
+      changer(m => {
+        delete m.objectifs[d.matiere];
+      });
+      fermerDetail();
+    },
+
+    bac: d =>
+      changer(m => {
+        m.bac[d.champ] = d.valeur;
+      }),
+    'bac-options': d =>
+      changer(m => {
+        m.bac.options = borner(m.bac.options + Number(d.delta), 0, 4);
+      }),
+    'bac-epreuve': d =>
+      ouvrirDetail({
+        titre: bac.calculer(state).r.lignes.find(l => l.epreuve.id === d.id).epreuve.nom,
+        sous: 'Bac',
+        corps: bac.formulaire(state, d.id),
+      }),
+    'bac-matiere': d => {
+      changer(m => {
+        delete m.bac.notes[d.id];
+        m.bac.matieres[d.id] = d.matiere;
+      });
+      fermerDetail();
+    },
+
+    'reveil-pas': d =>
+      changer(m => {
+        m.reveil[d.champ] = borner(m.reveil[d.champ] + Number(d.delta), 0, 180);
+      }),
+    'semaine-menus': d => {
+      if (state.demo && d.jour !== lundi(aujourdhui())) return toast('La démo ne contient que cette semaine.');
+      state.semaineMenus = d.jour;
+      return state.demo ? rendre() : chargerVue(true);
+    },
+    information: d => deps.ouvrirInformation(Number(d.index)),
+
+    theme: d => {
+      const racine = document.documentElement;
+      if (d.valeur === 'auto') delete racine.dataset.theme;
+      else racine.dataset.theme = d.valeur;
       try {
-        await api.supprimerAmi(bouton.dataset.id);
+        localStorage.setItem('moyeo-theme', d.valeur);
+      } catch {
+        /* stockage désactivé */
+      }
+      if (state.vue === 'Reglages') rendre();
+    },
+    alertes: () => deps.demanderNotifications(),
+    'alertes-test': () => deps.testerNotifications(),
+    installer: () => deps.afficherInstall(true),
+    admin: () => aller('Admin'),
+    quitter: async () => {
+      if (!state.demo) await api.deconnexion().catch(() => {});
+      location.assign('/');
+    },
+    'supprimer-compte': async () => {
+      if (!confirm('Supprimer ton compte et toutes tes données Moyeo ? Cette action est définitive.')) return;
+      if (await tenter('Suppression impossible', api.supprimerCompte)) location.assign('/');
+    },
+
+    'ami-supprimer': d =>
+      tenter('Retrait impossible', async () => {
+        await api.supprimerAmi(d.id);
         state.amis = await api.amis();
         state.amisCours = [];
         rendre();
         toast('Ami retiré');
-      } catch (erreur) {
-        toast(`Retrait impossible : ${erreur.message}`);
-      }
-    } else if (action === 'ami-notes') {
-      const ami = state.amis.find(a => a.id === bouton.dataset.id);
-      if (!ami) return;
-      try {
-        await api.modifierAmi(ami.id, { notes: bouton.dataset.notes === '1' });
+      }),
+    'ami-notes': d =>
+      tenter('Modification impossible', async () => {
+        await api.modifierAmi(d.id, { notes: d.notes === '1' });
         state.amis = await api.amis();
         rendre();
-      } catch (erreur) {
-        toast(`Modification impossible : ${erreur.message}`);
-      }
-    } else if (action === 'partage-copier') {
+      }),
+    'partage-copier': async d => {
       try {
-        await navigator.clipboard.writeText(bouton.dataset.code);
+        await navigator.clipboard.writeText(d.code);
         toast('Code copié');
       } catch {
         toast('Copie impossible, note le code à la main');
       }
-    } else if (action === 'partage-duree') {
-      state.dureePartage = Number(bouton.dataset.jours) || 7;
+    },
+    'partage-duree': d => {
+      state.dureePartage = Number(d.jours) || 7;
       rendre();
-    } else if (action === 'partage-nouveau') {
-      if (state.demo) {
-        toast('Le partage nécessite une vraie connexion PRONOTE');
-        return;
-      }
-      try {
+    },
+    'partage-nouveau': () => {
+      if (state.demo) return toast('Le partage nécessite une vraie connexion PRONOTE');
+      return tenter('Création impossible', async () => {
         const cree = await api.creerPartage({
           libelle: '',
           jours: state.dureePartage || 7,
@@ -116,225 +280,264 @@ export function installerActions(deps) {
         state.partages = await api.partages();
         rendre();
         toast(`Code ${cree.code} créé`);
-      } catch (erreur) {
-        toast(`Création impossible : ${erreur.message}`);
-      }
-    } else if (action === 'partage-revoquer') {
-      try {
-        await api.revoquerPartage(bouton.dataset.id);
+      });
+    },
+    'partage-revoquer': d =>
+      tenter('Révocation impossible', async () => {
+        await api.revoquerPartage(d.id);
         state.partages = await api.partages();
         state.code = '';
         rendre();
         toast('Code révoqué');
-      } catch (erreur) {
-        toast(`Révocation impossible : ${erreur.message}`);
-      }
-    } else if (action === 'admin-rafraichir') {
-      try {
-        state.adminComptes = await api.adminComptes();
-        rendre();
-      } catch (erreur) {
-        toast(`Rafraîchissement impossible : ${erreur.message}`);
-      }
-    } else if (action === 'admin-deconnexion') {
-      try {
-        await api.adminDeconnexion();
-      } catch {
-        /* session déjà fermée */
-      }
+      }),
+
+    'admin-rafraichir': () => chargerVue(true),
+    'admin-deconnexion': async () => {
+      await api.adminDeconnexion().catch(() => {});
       state.admin = false;
       state.adminComptes = null;
-      aller('Accueil');
-    } else if (action === 'admin-supprimer') {
-      const nom = bouton.dataset.nom || 'ce compte';
-      if (!confirm(`Supprimer ${nom} et toutes ses données ? Cette action est définitive.`)) return;
-      try {
-        await api.adminSupprimer(bouton.dataset.id);
+      aller('Reglages');
+    },
+    'admin-supprimer': d => {
+      if (!confirm(`Supprimer ${d.nom || 'ce compte'} et toutes ses données ? Cette action est définitive.`)) return;
+      return tenter('Suppression impossible', async () => {
+        await api.adminSupprimer(d.id);
         state.adminComptes = await api.adminComptes();
         rendre();
         toast('Compte supprimé');
-      } catch (erreur) {
-        toast(`Suppression impossible : ${erreur.message}`);
-      }
-    } else if (action === 'sim-vider') {
+      });
+    },
+
+    'sim-vider': () => {
       state.sim = [];
       rendre();
-    } else if (action === 'sim-cible') simulateur.cible(state);
-    else if (action === 'sim-add') {
+    },
+    'sim-cible': () => simulateur.cible(state),
+    'sim-add': () => {
       const matiere = $('sm')?.value;
-      const note = Number($('sn')?.value);
-      const coef = Number($('sc')?.value);
-      if (!matiere || !(coef > 0) || !Number.isFinite(note) || note < 0 || note > 20) return;
-      state.sim.push({ matiere, note, sur: 20, coef });
-      rendre();
-    }
-  });
-
-  $('vue').addEventListener('keydown', evenement => {
-    if (evenement.key !== 'Enter' && evenement.key !== ' ') return;
-    const fiche = evenement.target.closest('[data-detail]');
-    if (fiche) {
-      evenement.preventDefault();
-      ouvrirFiche(fiche.dataset.detail, Number(fiche.dataset.index));
-      return;
-    }
-    const libre = evenement.target.closest('[data-action="libre-qui"]');
-    if (libre) {
-      evenement.preventDefault();
-      libre.click();
-    }
-  });
-
-  $('vue').addEventListener('submit', async evenement => {
-    if (evenement.target.id === 'form-admin') {
-      evenement.preventDefault();
-      const motdepasse = $('admin-mdp')?.value ?? '';
-      try {
-        await api.adminConnexion(motdepasse);
-        state.admin = true;
-        state.adminComptes = await api.adminComptes();
-        rendre();
-        toast('Administration ouverte');
-      } catch (erreur) {
-        toast(
-          erreur.status === 401 ? 'Mot de passe incorrect' : `Connexion impossible : ${erreur.message}`,
-        );
-      }
-      return;
-    }
-    if (evenement.target.id === 'form-ami') {
-      evenement.preventDefault();
-      if (state.demo) {
-        toast('Les amis nécessitent une vraie connexion PRONOTE');
+      const note = lireNombre($('sn')?.value);
+      const coef = lireNombre($('sc')?.value);
+      if (!matiere || !(coef > 0) || !(note >= 0 && note <= 20)) {
+        $('cible').textContent = 'Indique une note entre 0 et 20 et un coefficient positif.';
         return;
       }
-      const code = $('ami-code')?.value?.trim() ?? '';
-      const notes = Boolean($('ami-notes')?.checked);
+      state.sim.push({ matiere, note, sur: 20, coef });
+      rendre();
+    },
+  };
+
+  /* ---------- changements ---------- */
+
+  const CHANGEMENTS = {
+    periode: (d, champ) => deps.chargerPeriode(champ.value),
+    devoir: async (d, champ) => {
+      const devoir = state.devoirs[Number(d.index)];
+      if (!devoir) return;
+      if (devoir.tache) {
+        const coche = champ.checked;
+        changer(m => {
+          const t = m.taches.find(x => x.id === devoir.tache);
+          if (t) t.fait = coche;
+        });
+        return;
+      }
+      state.faits[cle(devoir)] = champ.checked;
+      const coche = champ.checked;
+      rendre();
+      if (state.demo) return;
+      await api.devoirFait(cle(devoir), coche).catch(() => toast('Coché pour cette session seulement.'));
+    },
+    seance: (d, champ) => {
+      const faite = champ.checked;
+      changer(m => {
+        const seance = m.plans.find(memePlan(d))?.seances.find(s => s.jour === d.jour);
+        if (seance) seance.faite = faite;
+      });
+    },
+    'plan-minutes': (d, champ) => {
+      brouillon.minutes = Number(champ.value);
+    },
+    'plan-heure': (d, champ) => {
+      if (champ.value) brouillon.heure = minutes(champ.value);
+    },
+    'viser-coef': (d, champ) => {
+      const coef = lireNombre(champ.value);
+      if (coef > 0) state.viser.coef = coef;
+      else toast('Indique un coefficient positif.');
+      rendre();
+    },
+    reveil: (d, champ) => {
+      const actif = champ.checked;
+      changer(m => {
+        m.reveil[d.champ] = actif;
+      });
+    },
+    'reveil-jour': (d, champ) => {
+      const actif = champ.checked;
+      changer(m => {
+        m.reveil.sautes = m.reveil.sautes.filter(j => j !== d.jour);
+        if (!actif) m.reveil.sautes.push(d.jour);
+      });
+    },
+    rappel: (d, champ) => {
+      const actif = champ.checked;
+      changer(m => {
+        m.rappel.actif = actif;
+      });
+    },
+    'rappel-heure': (d, champ) => {
+      const h = Number(champ.value);
+      changer(m => {
+        m.rappel.heure = h;
+      });
+    },
+  };
+
+  /* ---------- envois ---------- */
+
+  const ENVOIS = {
+    'form-tache': form => {
+      const champs = new FormData(form);
+      const id = form.dataset.id || Array.from(crypto.getRandomValues(new Uint8Array(12)), o => o.toString(16).padStart(2, '0')).join('');
+      const texte = String(champs.get('texte')).trim();
+      const neuve = {
+        id,
+        matiere: String(champs.get('matiere')).trim(),
+        texte,
+        date: champs.get('date'),
+        controle: Boolean(champs.get('controle')),
+      };
+      if (!neuve.matiere) return toast('Indique une matière.');
+      const ancienne = state.carnet.taches.find(t => t.id === id);
+      changer(m => {
+        const t = m.taches.find(x => x.id === id);
+        if (t) Object.assign(t, neuve);
+        else m.taches.push({ ...neuve, fait: false });
+        // Le plan de révision suit le contrôle s'il change de matière ou de jour.
+        const plan = ancienne && m.plans.find(memePlan(ancienne));
+        if (plan) {
+          const seances = repartir(plan.seances, aujourdhui(), neuve.date).filter(s => s.faite || s.jour < neuve.date);
+          Object.assign(plan, { matiere: neuve.matiere, date: neuve.date, texte, seances });
+        }
+      });
+      fermerDetail();
+      toast(neuve.controle ? 'Contrôle enregistré' : 'Devoir enregistré');
+    },
+    'form-plan': () => {
+      const { faites, nombre, matiere, date, texte, minutes: duree, heure } = brouillon;
+      const jours = joursDeRevision(revisions.debutPlan(brouillon), date, nombre);
+      const seances = [...faites, ...jours.map(jour => ({ jour, faite: false }))].sort((a, b) => a.jour.localeCompare(b.jour));
+      changer(enregistrerPlan({ matiere, date, texte, minutes: duree, heure, seances }));
+      fermerDetail();
+      toast(`${pluriel(jours.length, 'séance')} de ${matiere} au programme`);
+    },
+    'form-objectif': async form => {
+      const valeur = lireNombre(new FormData(form).get('objectif'));
+      if (!(valeur >= 0.5 && valeur <= 20)) return toast('Indique un nombre entre 0,5 et 20.');
+      const { matiere } = form.dataset;
+      if (matiere) {
+        changer(m => {
+          m.objectifs[matiere] = valeur;
+        });
+      } else {
+        state.prefs.objectif = valeur;
+        rendre();
+        if (!state.demo) api.prefs({ objectif: valeur }).catch(() => toast('Objectif gardé pour cette session seulement.'));
+      }
+      fermerDetail();
+    },
+    'form-bac': form => {
+      const valeur = lireNombre(new FormData(form).get('note'));
+      if (!(valeur >= 0 && valeur <= 20)) return toast('Indique une note entre 0 et 20.');
+      const { id } = form.dataset;
+      changer(m => {
+        m.bac.notes[id] = valeur;
+      });
+      fermerDetail();
+    },
+    'form-admin': async () => {
       try {
-        const ami = await api.ajouterAmi({ code, notes });
+        await api.adminConnexion($('admin-mdp').value);
+      } catch (erreur) {
+        return toast(erreur.status === 401 ? 'Mot de passe incorrect' : `Connexion impossible : ${erreur.message}`);
+      }
+      await chargerVue(true);
+    },
+    'form-ami': () => {
+      if (state.demo) return toast('Les amis nécessitent une vraie connexion PRONOTE');
+      return tenter('Ajout impossible', async () => {
+        const ami = await api.ajouterAmi({ code: $('ami-code').value.trim(), notes: $('ami-notes').checked });
         state.amis = await api.amis();
         state.amisCours = [];
         rendre();
         toast(`${ami.libelle} ajouté`);
-      } catch (erreur) {
-        toast(`Ajout impossible : ${erreur.message}`);
-      }
-      return;
-    }
-    if (evenement.target.id !== 'form-orientation') return;
-    evenement.preventDefault();
-    await orientation.chercher();
-  });
+      });
+    },
+    'form-orientation': () => orientation.chercher(),
+  };
 
-  $('vue').addEventListener('change', async evenement => {
-    const cible = evenement.target;
+  /* ---------- écouteurs ---------- */
 
-    if (cible.id === 'plan-date' && cible.value) {
-      await changerJour(cible.value);
-      return;
-    }
+  const surClic = evenement => {
+    if (evenement.target.closest('[data-stop]')) return;
+    const el = evenement.target.closest('[data-detail], [data-action]');
+    if (!el || el.disabled) return;
+    if (el.dataset.detail) ouvrirFiche(el.dataset.detail, Number(el.dataset.index));
+    else CLICS[el.dataset.action]?.(el.dataset);
+  };
 
-    if (cible.id === 'periode-select') {
-      await chargerPeriode(cible.value);
-      return;
-    }
-
-    if (cible.id === 'partage-notes') {
-      state.notesPartage = cible.checked;
-      return;
-    }
-
-    if (cible.id === 'obj') {
-      const valeur = Math.min(20, Math.max(0, Number(cible.value) || 0));
-      state.prefs.objectif = valeur;
-      const barre = $('obj-bar');
-      if (barre) barre.max = valeur || 14;
-      try {
-        await api.prefs({ objectif: valeur });
-      } catch {
-        toast('Objectif gardé pour cette session seulement.');
-      }
-      return;
-    }
-
-    if (cible.dataset.devoir != null) {
-      const devoir = state.devoirs[Number(cible.dataset.devoir)];
-      if (!devoir) return;
-      const signature = `${devoir.matiere}${devoir.date}${devoir.texte}`;
-      state.faits[signature] = cible.checked;
-      try {
-        await api.devoirFait(signature, cible.checked);
-      } catch {
-        toast('Coché pour cette session seulement.');
-      }
-    }
-  });
+  for (const zone of [$('vue'), $('detail')]) {
+    zone.addEventListener('click', surClic);
+    zone.addEventListener('keydown', evenement => {
+      if (evenement.key !== 'Enter' && evenement.key !== ' ') return;
+      // Les vrais boutons, champs et liens réagissent déjà au clavier.
+      if (!evenement.target.matches('[role="button"]')) return;
+      evenement.preventDefault();
+      surClic(evenement);
+    });
+    zone.addEventListener('submit', evenement => {
+      evenement.preventDefault();
+      ENVOIS[evenement.target.id]?.(evenement.target);
+    });
+    zone.addEventListener('change', evenement => {
+      const champ = evenement.target;
+      if (champ.dataset.change) CHANGEMENTS[champ.dataset.change]?.(champ.dataset, champ);
+      else if (champ.id === 'plan-date' && champ.value) changerJour(champ.value);
+      else if (champ.id === 'partage-notes') state.notesPartage = champ.checked;
+    });
+  }
 
   $('vue').addEventListener('input', evenement => {
-    if (evenement.target.id !== 'filtre-matiere') return;
-    state.filtreMatiere = evenement.target.value;
-    appliquerFiltre();
+    if (evenement.target.id === 'filtre-matiere') {
+      state.filtreMatiere = evenement.target.value;
+      deps.appliquerFiltre();
+    } else if (evenement.target.id === 'recherche-notes') {
+      state.rechercheNotes = evenement.target.value;
+      $('notes-liste').innerHTML = listeHtml(state);
+    }
   });
 
   $('nav').addEventListener('click', evenement => {
-    const bouton = evenement.target.closest('[data-vue]');
-    if (bouton) aller(bouton.dataset.vue);
+    const lien = evenement.target.closest('[data-vue]');
+    if (!lien) return;
+    evenement.preventDefault();
+    aller(lien.dataset.vue);
   });
 
-  $('rafraichir')?.addEventListener('click', () => rafraichir(true));
-
-  $('theme')?.addEventListener('click', () => {
-    const racine = document.documentElement;
-    const sombre = racine.dataset.theme
-      ? racine.dataset.theme === 'dark'
-      : window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const suivant = sombre ? 'light' : 'dark';
-    racine.dataset.theme = suivant;
-    try {
-      localStorage.setItem('moyeo-theme', suivant);
-    } catch {
-      /* stockage désactivé */
-    }
+  $('rafraichir').addEventListener('click', async () => {
+    $('rafraichir').classList.add('tourne');
+    await deps.rafraichir(true);
+    $('rafraichir').classList.remove('tourne');
   });
-
-  $('menu').addEventListener('click', () => ouvrirSheet($('sheet').hidden));
-  $('sheet').addEventListener('click', evenement => {
-    if (evenement.target === $('sheet')) ouvrirSheet(false);
+  $('theme').addEventListener('click', () => {
+    const choisi = document.documentElement.dataset.theme;
+    const sombre = choisi ? choisi === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    CLICS.theme({ valeur: sombre ? 'light' : 'dark' });
   });
-  $('sheet').addEventListener('click', async evenement => {
-    const item = evenement.target.closest('[data-sheet]');
-    if (!item) return;
-    const action = item.dataset.sheet;
-    ouvrirSheet(false);
-    if (action === 'notifications') await deps.demanderNotifications();
-    else if (action === 'tester') await deps.testerNotifications();
-    else if (action === 'installer') deps.afficherInstall(true);
-    else if (action === 'admin') aller('Admin');
-    else if (action === 'supprimer') {
-      if (!confirm('Supprimer ton compte et toutes tes données Moyeo ? Cette action est définitive.')) return;
-      try {
-        await api.supprimerCompte();
-        location.reload();
-      } catch (erreur) {
-        toast(`Suppression impossible : ${erreur.message}`);
-      }
-    } else if (action === 'quitter') {
-      try {
-        await api.deconnexion();
-      } catch {
-        /* session déjà fermée */
-      }
-      location.reload();
-    }
-  });
-
   $('detail').addEventListener('click', evenement => {
     if (evenement.target === $('detail') || evenement.target.closest('#detail-fermer')) fermerDetail();
   });
-
   document.addEventListener('keydown', evenement => {
-    if (evenement.key !== 'Escape') return;
-    ouvrirSheet(false);
-    fermerDetail();
+    if (evenement.key === 'Escape') fermerDetail();
   });
 }

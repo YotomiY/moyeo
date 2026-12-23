@@ -1,14 +1,13 @@
-import { esc, dateLongue, heure, teinte, ajouterJours } from '../lib/format.js';
-import { coursDuJour, aujourdhui } from '../state.js';
+import { esc, dateLongue, heure, hhmm, lundi as lundiDe, minutes, ajouterJours } from '../lib/format.js';
+import { teinte } from '../lib/matiere.js';
+import { coursDuJour, aujourdhui, enVacances } from '../state.js';
+import { segments, vacancesHtml } from '../composants.js';
 
-const PX = 1.02;
+const PX = 1.25;
 const MIN_COURT = 38;
 const OUVERTURE = 9 * 60;
 const FERMETURE = 18 * 60;
 const LIMITE = 19 * 60;
-
-const minutes = iso => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
-const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 function disposer(blocs) {
   const tri = blocs.slice().sort((a, b) => a.debut - b.debut || b.fin - a.fin);
@@ -110,13 +109,7 @@ export function construireJournee({ cours = [], jour, maintenant = null }) {
   };
 }
 
-const lundiDe = iso => {
-  const [annee, mois, jour] = iso.split('-').map(Number);
-  const decalage = (new Date(annee, mois - 1, jour).getDay() + 6) % 7;
-  return ajouterJours(iso, -decalage);
-};
-
-const navHtml = jour => `<div class="daynav">
+const navHtml = jour => `<div class="daynav card">
     <button class="nav-btn" type="button" data-action="jour-rel" data-delta="-1" aria-label="Jour précédent">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg>
     </button>
@@ -250,19 +243,13 @@ const amisDisposes = (s, jour) =>
     blocs: disposer(blocsDe(ami.cours || [], jour)),
   }));
 
-const modeHtml = mode => {
-  const choix = [
-    ['seul', 'Moi seul'],
-    ['parallele', 'Côte à côte'],
-    ['clic', 'Au clic'],
-  ];
-  return `<div class="segments" id="plan-modes" role="group" aria-label="Affichage des amis">${choix
-    .map(
-      ([valeur, texte]) =>
-        `<button type="button" data-action="mode-amis" data-mode="${valeur}" class="${mode === valeur ? 'on' : ''}" aria-pressed="${mode === valeur}">${texte}</button>`,
-    )
-    .join('')}</div>`;
-};
+const modeHtml = mode =>
+  `<div id="plan-modes">${segments({
+    nom: 'Affichage des amis',
+    action: 'mode-amis',
+    choix: [['seul', 'Moi seul'], ['parallele', 'Côte à côte'], ['clic', 'Au clic']],
+    actif: mode,
+  })}</div>`;
 
 export function jourHtml(s, jour) {
   const mode = s.prefs?.modeAmis || 'clic';
@@ -272,12 +259,7 @@ export function jourHtml(s, jour) {
     maintenant: jour === aujourdhui() ? new Date().toTimeString().slice(0, 5) : null,
   });
   const aDesCours = journee.blocs.some(b => b.type === 'cours');
-  if (!aDesCours && mode === 'seul') {
-    return `<div class="vide">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3.5v3M16 3.5v3"/></svg>
-      <p>Pas de cours ce jour-là. Profite du temps libre.</p>
-    </div>`;
-  }
+  if (!aDesCours && mode !== 'parallele' && enVacances(jour)) return vacancesHtml(jour);
   const heures = [];
   for (let h = Math.ceil(journee.debut / 60) * 60; h <= journee.fin; h += 60) heures.push(h);
   const amis = mode === 'parallele' ? amisDisposes(s, jour) : [];
@@ -311,16 +293,6 @@ export function jourHtml(s, jour) {
   </div>`;
 }
 
-const modeVueHtml = mode => `<div class="segments" role="group" aria-label="Période affichée">${[
-  ['jour', 'Jour'],
-  ['semaine', 'Semaine'],
-]
-  .map(
-    ([valeur, texte]) =>
-      `<button type="button" data-action="vue-planning" data-mode="${valeur}" class="${mode === valeur ? 'on' : ''}" aria-pressed="${mode === valeur}">${texte}</button>`,
-  )
-  .join('')}</div>`;
-
 const nomCourt = iso => {
   const [annee, mois, numero] = iso.split('-').map(Number);
   return new Date(annee, mois - 1, numero)
@@ -344,7 +316,7 @@ export function semaineHtml(s, jour) {
         .filter(Boolean)
         .join(' ');
       return `<div class="semaine-col ${classes}">
-        <button class="semaine-tete" type="button" data-action="jour" data-jour="${courant}" aria-label="${esc(dateLongue(courant))}">
+        <button class="semaine-tete" type="button" data-action="jour" data-ouvrir="1" data-jour="${courant}" aria-label="${esc(dateLongue(courant))}">
           <span>${esc(nomCourt(courant))}</span><b>${Number(courant.slice(8, 10))}</b>
         </button>
         <div class="semaine-cours">
@@ -352,14 +324,14 @@ export function semaineHtml(s, jour) {
             entrees.length
               ? entrees
                   .map(
-                    ({ c, index }) => `<button class="semaine-bloc ${c.annule ? 'off' : ''} ${c.controle ? 'controle' : ''}" type="button" data-detail="cours" data-index="${index}">
+                    ({ c, index }) => `<button class="semaine-bloc ${c.annule ? 'off' : ''} ${c.controle ? 'controle' : ''}" type="button" data-detail="cours" data-index="${index}" style="--k:${teinte(c.matiere)}">
                       <time>${heure(c.debut)}</time>
                       <b>${esc(c.matiere)}</b>
                       ${c.salle ? `<small>${esc(c.salle)}</small>` : ''}
                     </button>`,
                   )
                   .join('')
-              : '<p class="semaine-vide">—</p>'
+              : `<p class="semaine-vide">${enVacances(courant) ? 'Vacances' : '—'}</p>`
           }
         </div>
       </div>`;
@@ -370,12 +342,12 @@ export function semaineHtml(s, jour) {
 export function rendre(s) {
   const mode = s.modePlanning === 'semaine' ? 'semaine' : 'jour';
   return `<section style="--i:0">
-      <h2>Emploi du temps</h2>
       ${navHtml(s.jour)}
       <div class="daystrip" id="plan-strip">${stripHtml(s.jour)}</div>
       <div class="plan-reglages">
-        ${modeVueHtml(mode)}
-        ${modeHtml(s.prefs?.modeAmis || 'seul')}
+        ${segments({ nom: 'Période affichée', action: 'vue-planning', choix: [['jour', 'Jour'], ['semaine', 'Semaine']], actif: mode })}
+        ${mode === 'jour' ? modeHtml(s.prefs?.modeAmis || 'clic') : ''}
+        ${s.demo ? '' : `<a class="btn ghost petit" href="/api/v1/cours.ics?debut=${aujourdhui()}&fin=${ajouterJours(aujourdhui(), 28)}" download>Exporter vers mon agenda</a>`}
       </div>
       <div id="plan-jour">${mode === 'semaine' ? semaineHtml(s, s.jour) : jourHtml(s, s.jour)}</div>
     </section>`;
@@ -395,5 +367,5 @@ export function rendreJour(racine, s) {
   if (titre) titre.textContent = dateLongue(s.jour);
   if (sous) sous.innerHTML = sousTitre(s.jour);
   if (champ) champ.value = s.jour;
-  if (modes) modes.outerHTML = modeHtml(s.prefs?.modeAmis || 'seul');
+  if (modes) modes.outerHTML = modeHtml(s.prefs?.modeAmis || 'clic');
 }

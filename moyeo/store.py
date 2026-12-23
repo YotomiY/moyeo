@@ -21,7 +21,7 @@ from . import coffre, config
 
 _verrou = threading.Lock()
 
-VERSION_SCHEMA = 4
+VERSION_SCHEMA = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS comptes (
@@ -103,6 +103,12 @@ CREATE TABLE IF NOT EXISTS sessions (
     vu TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_compte ON sessions(compte);
+CREATE TABLE IF NOT EXISTS carnets (
+    compte TEXT PRIMARY KEY,
+    version INTEGER NOT NULL,
+    donnees TEXT NOT NULL,
+    maj TEXT NOT NULL
+);
 """
 
 
@@ -349,6 +355,42 @@ def ecrire_prefs(compte: str, prefs: dict[str, Any]) -> dict[str, Any]:
     return lire_prefs(compte)
 
 
+def lire_carnet(compte: str) -> tuple[int, dict[str, Any]]:
+    """Version et contenu du carnet de l'élève ; version 0 s'il n'existe pas."""
+    with connexion() as con:
+        ligne = con.execute(
+            "SELECT version, donnees FROM carnets WHERE compte = ?", (compte,)
+        ).fetchone()
+    return (int(ligne["version"]), json.loads(ligne["donnees"])) if ligne else (0, {})
+
+
+def lire_carnets() -> dict[str, dict[str, Any]]:
+    with connexion() as con:
+        lignes = con.execute("SELECT compte, donnees FROM carnets").fetchall()
+    return {ligne["compte"]: json.loads(ligne["donnees"]) for ligne in lignes}
+
+
+def ecrire_carnet(compte: str, version: int, donnees: dict[str, Any]) -> int | None:
+    """Remplace le carnet lu à `version`. None s'il a changé entre-temps."""
+    texte = json.dumps(donnees, ensure_ascii=False)
+    with _verrou, connexion() as con:
+        curseur = con.execute(
+            "UPDATE carnets SET version = version + 1, donnees = ?, maj = ? "
+            "WHERE compte = ? AND version = ?",
+            (texte, _maintenant(), compte, version),
+        )
+        if curseur.rowcount == 0:
+            if version:
+                return None
+            curseur = con.execute(
+                "INSERT OR IGNORE INTO carnets (compte, version, donnees, maj) VALUES (?, 1, ?, ?)",
+                (compte, texte, _maintenant()),
+            )
+            if curseur.rowcount == 0:
+                return None
+    return version + 1
+
+
 def lire_devoirs(compte: str) -> dict[str, bool]:
     with connexion() as con:
         lignes = con.execute(
@@ -461,6 +503,7 @@ def supprimer_compte(compte: str) -> bool:
             "amis",
             "abonnements",
             "sessions",
+            "carnets",
         ):
             con.execute(f"DELETE FROM {table} WHERE compte = ?", (compte,))
         curseur = con.execute("DELETE FROM comptes WHERE id = ?", (compte,))

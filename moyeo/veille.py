@@ -25,6 +25,10 @@ _verrou = threading.Lock()
 _thread: threading.Thread | None = None
 _arret = threading.Event()
 _derniere_purge = 0.0
+# Dernier emploi du temps lu par compte, avec l'heure de lecture : sert aux
+# alertes de changement, au réveil et à l'heure de départ.
+_emplois: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+JOURS_EMPLOI = 7
 
 
 def signature(note: dict[str, Any]) -> str:
@@ -85,8 +89,10 @@ def oublier(compte: str | None = None) -> None:
     with _verrou:
         if compte is None:
             _clients.clear()
+            _emplois.clear()
         else:
             _clients.pop(compte, None)
+            _emplois.pop(compte, None)
 
 
 def adopter(compte: str, client: pronotepy.Client) -> None:
@@ -133,11 +139,63 @@ def _nouvelles_notes(client: pronotepy.Client, compte: dict[str, Any]) -> int:
     return len(nouvelles)
 
 
+def changements(
+    avant: list[dict[str, Any]], apres: list[dict[str, Any]], base: dt.date
+) -> list[tuple[str, str, str]]:
+    """Cours ajoutés, annulés, rétablis ou déplacés : (tag, titre, corps)."""
+
+    def cle(c: dict[str, Any]) -> str:
+        return f"{c['debut']}-{c['matiere']}"
+
+    connus = {cle(c): c for c in avant}
+    # Un jour absent de la lecture précédente n'est pas un changement.
+    jours = {c["debut"][:10] for c in avant}
+    sortie = []
+    for c in sorted(apres, key=lambda c: c["debut"]):
+        jour = c["debut"][:10]
+        if jour not in jours or jour < str(base):
+            continue
+        ecart = (dt.date.fromisoformat(jour) - base).days
+        delai = ["aujourd'hui", "demain"][ecart] if ecart < 2 else f"dans {ecart} jours"
+        quand = f"{c['matiere']}, {delai} à {c['debut'][11:16]}"
+        ancien = connus.get(cle(c))
+        if ancien is None:
+            if not c["annule"]:
+                sortie.append((f"cours-{cle(c)}-ajout", "Cours ajouté", quand))
+        elif c["annule"] != ancien["annule"]:
+            titre = "Cours annulé" if c["annule"] else "Cours rétabli"
+            sortie.append((f"cours-{cle(c)}-{c['annule']}", titre, quand))
+        elif c["salle"] and c["salle"] != ancien["salle"] and not c["annule"]:
+            sortie.append(
+                (f"cours-{cle(c)}-{c['salle']}", "Changement de salle", f"{quand} : salle {c['salle']}")
+            )
+    return sortie
+
+
+def emploi(compte: dict[str, Any], age_max: float = 1800.0) -> list[dict[str, Any]]:
+    """Cours des prochains jours, relus s'ils datent trop. Prévient des changements."""
+    ancien = _emplois.get(compte["id"])
+    if ancien and time.monotonic() - ancien[0] < age_max:
+        return ancien[1]
+    base = dt.date.today()
+    with pronote.verrou_compte(compte["id"]):
+        lus = pronote.cours_de(client_compte(compte), base, base + dt.timedelta(days=JOURS_EMPLOI))
+    _emplois[compte["id"]] = (time.monotonic(), lus)
+    for tag, titre, corps in changements(ancien[1] if ancien else [], lus, base):
+        push.envoyer(compte["id"], titre, corps, url="/?vue=Planning", tag=tag)
+    return lus
+
+
 def verifier_compte(compte: dict[str, Any]) -> int:
     """Retourne le nombre de nouveautés détectées et notifiées."""
     with pronote.verrou_compte(compte["id"]):
         client = client_compte(compte)
         total = _nouvelles_notes(client, compte)
+    if push.compter(compte["id"]):
+        try:
+            emploi(compte, age_max=0)
+        except Exception as erreur:
+            log.warning("emploi du temps %s : %s", compte["id"], erreur)
     if compte.get("erreur"):
         store.maj_erreur_compte(compte["id"], "")
     return total

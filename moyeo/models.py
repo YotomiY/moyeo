@@ -1,7 +1,7 @@
 """Schémas d'entrée et de sortie de l'API."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -84,6 +84,8 @@ class AbsencesReponse(BaseModel):
 class Fichier(BaseModel):
     nom: str
     url: str
+    # Adresse sur ce serveur, pour un fichier déposé dans PRONOTE.
+    telechargement: str = ""
 
 
 class Devoir(BaseModel):
@@ -302,3 +304,96 @@ class AdminReponse(BaseModel):
     amis: int = 0
     abonnes: int = 0
     comptes: list[AdminCompte] = Field(default_factory=list)
+
+
+class Conge(BaseModel):
+    nom: str = ""
+    debut: str
+    fin: str
+
+
+class Repas(BaseModel):
+    date: str
+    soir: bool = False
+    plats: list[list[str]] = Field(default_factory=list)
+
+
+class Information(BaseModel):
+    id: str
+    titre: str = ""
+    auteur: str = ""
+    date: str = ""
+    lue: bool = True
+    sondage: bool = False
+
+
+class TexteInformation(BaseModel):
+    texte: str
+
+
+# Carnet : ce que l'élève ajoute lui-même. Mêmes noms que l'application iOS.
+_Jour = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+_Matiere = Annotated[str, Field(max_length=120)]
+_Note = Annotated[float, Field(ge=0, le=20, allow_inf_nan=False)]
+
+
+class Tache(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    matiere: _Matiere
+    texte: str = Field(default="", max_length=2000)
+    date: _Jour
+    controle: bool = False
+    fait: bool = False
+
+
+class SeanceRevision(BaseModel):
+    jour: _Jour
+    faite: bool = False
+
+
+class PlanRevision(BaseModel):
+    matiere: _Matiere
+    texte: str = Field(default="", max_length=2000)
+    date: _Jour
+    minutes: int = Field(default=30, ge=5, le=300)
+    heure: int = Field(default=18 * 60, ge=0, lt=24 * 60)
+    seances: list[SeanceRevision] = Field(default_factory=list, max_length=40)
+
+
+class ReglagesReveil(BaseModel):
+    actif: bool = False
+    preparation: int = Field(default=45, ge=0, le=180)
+    trajet: int = Field(default=20, ge=0, le=180)
+    depart: bool = True
+    sautes: list[_Jour] = Field(default_factory=list, max_length=400)
+
+
+class ReglagesBac(BaseModel):
+    voie: Literal["generale", "technologique"] = "generale"
+    classe: Literal["premiere", "terminale"] = "terminale"
+    options: int = Field(default=0, ge=0, le=4)
+    notes: dict[Annotated[str, Field(max_length=40)], _Note] = Field(default_factory=dict, max_length=60)
+    matieres: dict[Annotated[str, Field(max_length=40)], _Matiere] = Field(
+        default_factory=dict, max_length=60
+    )
+
+
+class RappelDuSoir(BaseModel):
+    actif: bool = False
+    heure: int = Field(default=18, ge=0, le=23)
+
+
+class Carnet(BaseModel):
+    taches: list[Tache] = Field(default_factory=list, max_length=500)
+    plans: list[PlanRevision] = Field(default_factory=list, max_length=100)
+    objectifs: dict[_Matiere, _Note] = Field(default_factory=dict, max_length=100)
+    reveil: ReglagesReveil = Field(default_factory=ReglagesReveil)
+    bac: ReglagesBac = Field(default_factory=ReglagesBac)
+    rappel: RappelDuSoir = Field(default_factory=RappelDuSoir)
+
+
+class CarnetVersion(BaseModel):
+    """`version` évite que deux onglets ouverts s'effacent l'un l'autre."""
+
+    version: int = Field(default=0, ge=0)
+    carnet: Carnet = Field(default_factory=Carnet)

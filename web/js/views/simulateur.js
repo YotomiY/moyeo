@@ -7,9 +7,9 @@ export function rendre(s) {
   const avant = moy(s.notes);
   const apres = moy([...s.notes, ...s.sim]);
 
-  return `<section>
+  return `<div class="colonnes egales"><div class="col"><section class="card" style="--o:0">
       <h2>Ajouter une note imaginaire</h2>
-      <div class="row" style="margin-top:0">
+      <div class="row">
         <label class="field"><span>Matière</span><select id="sm">${noms.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>
         <label class="field"><span>Note /20</span><input id="sn" type="number" min="0" max="20" step=".5" placeholder="15" inputmode="decimal"></label>
         <label class="field"><span>Coefficient</span><input id="sc" type="number" min=".5" step=".5" value="1" inputmode="decimal"></label>
@@ -25,10 +25,10 @@ export function rendre(s) {
           ? `<div class="chips">${s.sim.map(x => `<span class="chip">${esc(x.matiere)} · ${f(x.note)}/20 · coef ${f(x.coef)}</span>`).join('')}</div>`
           : ''
       }
-    </section>
-    <section>
+    </section></div>
+    <div class="col"><section style="--o:1">
       <h2>Avant → après</h2>
-      <div class="compare">
+      <div class="card groupe">
         <div class="compare-row total"><span class="name">Générale</span><span class="before">${f(avant.gen)}</span><span class="arrow">→</span><span class="after">${f(apres.gen)}</span></div>
         ${noms
           .map(
@@ -37,7 +37,7 @@ export function rendre(s) {
           )
           .join('')}
       </div>
-    </section>`;
+    </section></div></div>`;
 }
 
 export function cible(s) {

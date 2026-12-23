@@ -7,10 +7,13 @@ périodique quasi gratuit.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import re
 import secrets
 import threading
 import time
 from dataclasses import dataclass, field
+from html import unescape
 from typing import Any
 
 import pronotepy
@@ -27,6 +30,10 @@ class IdentifiantsRefuses(Exception):
 
 class SessionExpiree(Exception):
     """La session PRONOTE n'est plus valide."""
+
+
+class Introuvable(Exception):
+    """PRONOTE ne propose pas (ou plus) ce qui est demandé."""
 
 
 def nombre(texte: Any) -> float | None:
@@ -376,23 +383,187 @@ def absences(session: Session) -> dict[str, Any]:
     return _avec_verrou(session, action)
 
 
+def _cle_devoir(travail: Any) -> str:
+    """Clé courte et stable : l'adresse des fichiers PRONOTE change à chaque session."""
+    texte = f"{travail.subject.name}|{travail.date}|{travail.description or ''}"
+    return hashlib.sha256(texte.encode()).hexdigest()[:16]
+
+
+def _fichiers(travail: Any) -> list[dict[str, str]]:
+    cle = _cle_devoir(travail)
+    return [
+        {
+            "nom": fichier.name,
+            "url": fichier.url,
+            "telechargement": f"/api/v1/devoirs/fichier?date={travail.date}&devoir={cle}&rang={rang}"
+            if getattr(fichier, "type", 0) == 1
+            else "",
+        }
+        for rang, fichier in enumerate(travail.files or [])
+    ]
+
+
+def devoirs_de(client: pronotepy.Client, debut: dt.date, fin: dt.date) -> list[dict[str, Any]]:
+    return [
+        {
+            "matiere": normaliser(travail.subject.name),
+            "texte": travail.description or "",
+            "date": str(travail.date),
+            "fait": bool(travail.done),
+            "fichiers": _fichiers(travail),
+        }
+        for travail in client.homework(debut, fin)
+    ]
+
+
 def devoirs(session: Session, debut: dt.date, fin: dt.date) -> list[dict[str, Any]]:
-    def action(client: pronotepy.Client) -> list[dict[str, Any]]:
-        return [
-            {
-                "matiere": normaliser(travail.subject.name),
-                "texte": travail.description or "",
-                "date": str(travail.date),
-                "fait": bool(travail.done),
-                "fichiers": [
-                    {"nom": fichier.name, "url": fichier.url}
-                    for fichier in (travail.files or [])
-                ],
-            }
-            for travail in client.homework(debut, fin)
-        ]
+    return _avec_verrou(session, lambda client: devoirs_de(client, debut, fin))
+
+
+FICHIER_MAX = 50 * 1024 * 1024
+
+
+def fichier(session: Session, date: dt.date, devoir: str, rang: int) -> tuple[str, bytes]:
+    """Fichier déposé par un professeur : son nom et son contenu.
+
+    Le devoir est relu, car l'adresse du fichier ne vaut que pour la session en cours.
+    """
+
+    def action(client: pronotepy.Client) -> tuple[str, bytes]:
+        for travail in client.homework(date, date):
+            if _cle_devoir(travail) != devoir:
+                continue
+            joints = travail.files or []
+            if rang >= len(joints) or getattr(joints[rang], "type", 0) != 1:
+                break
+            with client.communication.session.get(
+                joints[rang].url, stream=True, timeout=30
+            ) as reponse:
+                if reponse.status_code != 200:
+                    break
+                contenu = bytearray()
+                for bloc in reponse.iter_content(65536):
+                    contenu += bloc
+                    if len(contenu) > FICHIER_MAX:
+                        raise Introuvable("Fichier trop volumineux : ouvre-le dans PRONOTE")
+            return joints[rang].name or "fichier", bytes(contenu)
+        raise Introuvable("Ce fichier n'est plus disponible dans PRONOTE")
 
     return _avec_verrou(session, action)
+
+
+def _jour_pronote(noeud: Any) -> dt.date | None:
+    try:
+        return dt.datetime.strptime(str(noeud["V"])[:10].strip(), "%d/%m/%Y").date()
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def conges(session: Session) -> list[dict[str, str]]:
+    """Vacances et jours fériés de l'établissement, donnés à l'ouverture de la session."""
+
+    def action(client: pronotepy.Client) -> list[dict[str, str]]:
+        try:
+            brut = client.func_options["dataSec"]["data"]["General"]["listeJoursFeries"]["V"]
+        except (AttributeError, KeyError, TypeError):
+            return []
+        sortie = []
+        for ligne in brut:
+            debut = _jour_pronote(ligne.get("dateDebut"))
+            if debut is None:
+                continue
+            fin = max(debut, _jour_pronote(ligne.get("dateFin")) or debut)
+            sortie.append(
+                {"nom": str(ligne.get("L") or "").strip(), "debut": str(debut), "fin": str(fin)}
+            )
+        return sortie
+
+    return _avec_verrou(session, action)
+
+
+def menus(session: Session, lundi: dt.date) -> list[dict[str, Any]]:
+    """Repas de la semaine, plats dans l'ordre du service."""
+
+    def action(client: pronotepy.Client) -> list[dict[str, Any]]:
+        sortie = []
+        for menu in client.menus(lundi, lundi + dt.timedelta(days=6)):
+            services = (
+                menu.first_meal,
+                menu.main_meal,
+                menu.side_meal,
+                menu.other_meal,
+                menu.cheese,
+                menu.dessert,
+            )
+            plats = [[plat.name for plat in service if plat.name] for service in services if service]
+            if any(plats):
+                sortie.append(
+                    {
+                        "date": str(menu.date),
+                        "soir": bool(menu.is_dinner),
+                        "plats": [plat for plat in plats if plat],
+                    }
+                )
+        return sorted(sortie, key=lambda repas: (repas["date"], repas["soir"]))
+
+    return _avec_verrou(session, action)
+
+
+def informations(session: Session) -> list[dict[str, Any]]:
+    """Informations et sondages, du plus récent au plus ancien. Lecture seule."""
+
+    def action(client: pronotepy.Client) -> list[dict[str, Any]]:
+        vues: dict[str, dict[str, Any]] = {}
+        for info in client.information_and_surveys():
+            date = info.start_date or info.creation_date
+            vues.setdefault(
+                info.id,
+                {
+                    "id": info.id,
+                    "titre": info.title or "",
+                    "auteur": info.author or "",
+                    "date": str(date.date()) if date else "",
+                    "lue": bool(info.read),
+                    "sondage": bool(info.survey),
+                },
+            )
+        return sorted(vues.values(), key=lambda info: info["date"], reverse=True)
+
+    return _avec_verrou(session, action)
+
+
+def texte_information(session: Session, identifiant: str) -> str:
+    """Texte d'une information. Elle n'est pas marquée comme lue dans PRONOTE."""
+
+    def action(client: pronotepy.Client) -> str:
+        reponse = client.post(
+            "PageActualites",
+            8,
+            {
+                "actualite": {
+                    "N": identifiant,
+                    "genrePublic": 4,
+                    "public": {"N": client.info.id, "G": 4},
+                },
+                "genreRequeteActualite": 1,
+                "modeAffActu": 0,
+            },
+        )
+        try:
+            questions = reponse["dataSec"]["data"]["detailsActualite"]["listeQuestions"]["V"]
+        except (KeyError, TypeError) as erreur:
+            raise Introuvable("Cette information n'est plus disponible") from erreur
+        textes = [str((question.get("texte") or {}).get("V") or "") for question in questions]
+        return "\n\n".join(texte_brut(texte) for texte in textes if texte).strip()
+
+    return _avec_verrou(session, action)
+
+
+def texte_brut(html: str) -> str:
+    """HTML de PRONOTE en texte simple, sauts de ligne gardés."""
+    html = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h\d|tr)>", "\n", html)
+    texte = unescape(re.sub(r"<[^>]+>", "", html)).replace("\xa0", " ")
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(ligne.strip() for ligne in texte.split("\n"))).strip()
 
 
 def _lecons(client: pronotepy.Client, debut: dt.date, fin: dt.date) -> list[Any]:
@@ -404,22 +575,23 @@ def _lecons(client: pronotepy.Client, debut: dt.date, fin: dt.date) -> list[Any]
     ]
 
 
-def cours(session: Session, debut: dt.date, fin: dt.date) -> list[dict[str, Any]]:
-    def action(client: pronotepy.Client) -> list[dict[str, Any]]:
-        return [
-            {
-                "matiere": normaliser(lecon.subject.name) if lecon.subject else "Cours",
-                "debut": lecon.start.isoformat(),
-                "fin": lecon.end.isoformat(),
-                "salle": lecon.classroom or "",
-                "annule": bool(lecon.canceled),
-                "controle": bool(lecon.test),
-                "prof": getattr(lecon, "teacher_name", "") or "",
-            }
-            for lecon in _lecons(client, debut, fin)
-        ]
+def cours_de(client: pronotepy.Client, debut: dt.date, fin: dt.date) -> list[dict[str, Any]]:
+    return [
+        {
+            "matiere": normaliser(lecon.subject.name) if lecon.subject else "Cours",
+            "debut": lecon.start.isoformat(),
+            "fin": lecon.end.isoformat(),
+            "salle": lecon.classroom or "",
+            "annule": bool(lecon.canceled),
+            "controle": bool(lecon.test),
+            "prof": getattr(lecon, "teacher_name", "") or "",
+        }
+        for lecon in _lecons(client, debut, fin)
+    ]
 
-    return _avec_verrou(session, action)
+
+def cours(session: Session, debut: dt.date, fin: dt.date) -> list[dict[str, Any]]:
+    return _avec_verrou(session, lambda client: cours_de(client, debut, fin))
 
 
 _verrou_partage = threading.Lock()

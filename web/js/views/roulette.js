@@ -1,7 +1,11 @@
 import { esc, f } from '../lib/format.js';
+import { iconeMatiere } from '../lib/matiere.js';
 import { jitter, positionCible, valeurSur20, valeursRoulette } from '../lib/roulette.js';
 
-const DUREE = 7200;
+const DUREE = 13000;
+const TAILLE = 64;
+/** Part parcourue : départ vif, puis de plus en plus lent jusqu'à l'arrêt. */
+const elan = t => 1 - (1 - t) ** 2.8;
 const PAS_DEFAUT = 92;
 
 let hote = null;
@@ -25,7 +29,7 @@ function nettoyer() {
 export function ouvrirRoulette(note, { onFin } = {}) {
   nettoyer();
   const graine = Math.floor(Math.random() * 1e9);
-  const { valeurs, index } = valeursRoulette(note, { graine });
+  const { valeurs, index } = valeursRoulette(note, { graine, taille: TAILLE });
 
   hote = document.createElement('div');
   hote.className = 'roulette';
@@ -36,6 +40,7 @@ export function ouvrirRoulette(note, { onFin } = {}) {
   hote.innerHTML = `
     <div class="roulette-voile" data-roulette="fermer"></div>
     <div class="roulette-panneau">
+      ${iconeMatiere(note.matiere, 'geante')}
       <p class="eyebrow">Nouvelle note</p>
       <h3 id="roulette-titre">${esc(note.matiere)}</h3>
       <p class="roulette-sous" id="roulette-sous">Une note vient d'arriver. Lance la roulette pour la découvrir.</p>
@@ -140,26 +145,23 @@ export function ouvrirRoulette(note, { onFin } = {}) {
       fenetre: fenetre.clientWidth,
       jitter: jitter(graine, pas),
     });
-    const fin = `translate3d(${x}px,0,0)`;
-    if (typeof bande.animate !== 'function') {
-      bande.style.transition = `transform ${DUREE}ms cubic-bezier(.16,.02,.06,1)`;
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          bande.style.transform = fin;
-        }),
-      );
-    } else {
-      const animation = bande.animate(
-        [{ transform: 'translate3d(0,0,0)' }, { transform: fin }],
-        { duration: DUREE, easing: 'cubic-bezier(.16,.02,.06,1)', fill: 'forwards' },
-      );
-      animation.finished
-        .then(() => {
-          bande.style.transform = fin;
-          atterrir();
-        })
-        .catch(() => {});
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      bande.style.transform = `translate3d(${x}px,0,0)`;
+      atterrir();
+      return;
     }
-    minuteurs.push(setTimeout(atterrir, DUREE + 300));
+    const depart = performance.now();
+    const avancer = instant => {
+      if (!hote) return;
+      const t = Math.min(1, (instant - depart) / DUREE);
+      bande.style.transform = `translate3d(${x * elan(Math.max(0, t))}px,0,0)`;
+      if (t < 1) requestAnimationFrame(avancer);
+    };
+    requestAnimationFrame(avancer);
+    // Une minuterie, pas l'animation : elle s'arrête quand l'onglet est caché.
+    minuteurs.push(setTimeout(() => {
+      bande.style.transform = `translate3d(${x}px,0,0)`;
+      atterrir();
+    }, DUREE + 100));
   });
 }

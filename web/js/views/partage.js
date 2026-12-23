@@ -38,11 +38,11 @@ export function rendre(s) {
 
   return `<section class="partage" style="--i:0">
       <div class="partage-tete">
-        <h2>Partage</h2>
+        <h2>Emplois du temps partagés</h2>
         <p>Un seul code à 6 chiffres suffit : tu donnes le tien, ton ami le saisit, et vous vous ajoutez tous les deux. Aucun second code à échanger.</p>
       </div>
 
-      <div class="pcard pcard-code">
+      <div class="card pcard pcard-code">
         <div class="pcard-haut">
           <span class="pcard-num">1</span>
           <div class="grow"><b>Ton code</b><small>À donner à un ami</small></div>
@@ -61,7 +61,7 @@ export function rendre(s) {
         <label class="check"><input type="checkbox" id="partage-notes" ${s.notesPartage ? 'checked' : ''}> <span>Partager aussi mes moyennes</span></label>
       </div>
 
-      <form id="form-ami" class="pcard">
+      <form id="form-ami" class="card pcard">
         <div class="pcard-haut">
           <span class="pcard-num">2</span>
           <div class="grow"><b>Ajouter un ami</b><small>Saisis son code : il te reçoit automatiquement en retour</small></div>
@@ -73,7 +73,7 @@ export function rendre(s) {
         <label class="check"><input type="checkbox" id="ami-notes"> <span>Cette personne partage ses moyennes</span></label>
       </form>
 
-      <div class="pcard">
+      <div class="card pcard">
         <div class="pcard-haut">
           <span class="pcard-icone" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
@@ -87,7 +87,7 @@ export function rendre(s) {
         }
       </div>
 
-      <div class="pcard">
+      <div class="card pcard">
         <div class="pcard-haut">
           <span class="pcard-icone" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.5"/></svg>

@@ -22,7 +22,7 @@ export function rendre(s) {
         <h2>Administration</h2>
         <p>Réservé au propriétaire du serveur. Le mot de passe se trouve dans <code>data/admin.key</code> sur le Raspberry Pi.</p>
       </div>
-      <form id="form-admin" class="pcard">
+      <form id="form-admin" class="card pcard">
         <label class="field"><span>Mot de passe administrateur</span>
           <input id="admin-mdp" type="password" autocomplete="current-password" placeholder="••••••••" required>
         </label>
@@ -44,13 +44,13 @@ export function rendre(s) {
       </div>
 
       <div class="tiles admin-tuiles">
-        <div class="tile"><span>Utilisateurs</span><b>${donnees.total}</b><small>comptes PRONOTE</small></div>
-        <div class="tile"><span>Codes actifs</span><b>${donnees.partages}</b><small>partages en cours</small></div>
-        <div class="tile"><span>Amis</span><b>${donnees.amis}</b><small>liens enregistrés</small></div>
-        <div class="tile"><span>Appareils</span><b>${donnees.abonnes}</b><small>abonnements push</small></div>
+        <div class="card tile"><span>Utilisateurs</span><b>${donnees.total}</b><small>comptes PRONOTE</small></div>
+        <div class="card tile"><span>Codes actifs</span><b>${donnees.partages}</b><small>partages en cours</small></div>
+        <div class="card tile"><span>Amis</span><b>${donnees.amis}</b><small>liens enregistrés</small></div>
+        <div class="card tile"><span>Appareils</span><b>${donnees.abonnes}</b><small>abonnements push</small></div>
       </div>
 
-      <div class="pcard">
+      <div class="card pcard">
         <div class="pcard-haut">
           <span class="pcard-icone" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.5"/></svg>

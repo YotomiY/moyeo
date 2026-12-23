@@ -1,4 +1,4 @@
-import { esc, f, dateLongue, ajouterJours, isoJour } from './lib/format.js';
+import { esc, f, dateLongue, ajouterJours, isoJour, lundi as lundiDe } from './lib/format.js';
 import { jourHtml } from './views/planning.js';
 
 const $ = id => document.getElementById(id);
@@ -15,12 +15,6 @@ function toast(texte) {
   el.classList.add('on');
   setTimeout(() => el.classList.remove('on'), 4200);
 }
-
-const lundiDe = iso => {
-  const [annee, mois, jour] = iso.split('-').map(Number);
-  const decalage = (new Date(annee, mois - 1, jour).getDay() + 6) % 7;
-  return ajouterJours(iso, -decalage);
-};
 
 const stripHtml = jour => {
   const lundi = lundiDe(jour);

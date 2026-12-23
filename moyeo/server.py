@@ -3,14 +3,15 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
+import pronotepy
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, store, veille
+from . import __version__, rappels, store, veille
 from .api import reinitialiser_limites, routeur
 from .config import WEB
-from .pronote import IdentifiantsRefuses, SessionExpiree
+from .pronote import IdentifiantsRefuses, Introuvable, SessionExpiree
 
 ENTETES = {
     "X-Content-Type-Options": "nosniff",
@@ -39,9 +40,11 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def cycle(app: FastAPI):
         veille.demarrer()
+        rappels.demarrer()
         try:
             yield
         finally:
+            rappels.arreter()
             veille.arreter()
 
     app = FastAPI(
@@ -61,6 +64,17 @@ def create_app() -> FastAPI:
     @app.exception_handler(IdentifiantsRefuses)
     async def _refuses(_: Request, erreur: IdentifiantsRefuses) -> JSONResponse:
         return JSONResponse({"detail": str(erreur)}, status_code=401)
+
+    @app.exception_handler(Introuvable)
+    async def _introuvable(_: Request, erreur: Introuvable) -> JSONResponse:
+        return JSONResponse({"detail": str(erreur)}, status_code=404)
+
+    @app.exception_handler(pronotepy.PronoteAPIError)
+    async def _refus_pronote(_: Request, erreur: pronotepy.PronoteAPIError) -> JSONResponse:
+        return JSONResponse(
+            {"detail": "PRONOTE n'a pas pu répondre. Cette rubrique est peut-être fermée dans ton établissement."},
+            status_code=502,
+        )
 
     @app.middleware("http")
     async def _entetes(requete: Request, suite):

@@ -1,6 +1,6 @@
 import { signature } from './lib/roulette.js';
 
-const CLE = 'moyeo-cache-v1';
+const CLE = 'moyeo-cache-v2';
 const CLE_REVELEES = 'moyeo-revelees-v1';
 
 export function lireRevelees(eleve) {
@@ -48,8 +48,11 @@ export function sauver(state) {
         eleve: state.eleve,
         periode: state.periode,
         notes: state.notes,
-        devoirs: state.devoirs,
+        devoirsPronote: state.devoirsPronote,
         cours: state.cours,
+        joursConnus: [...state.joursConnus],
+        conges: state.conges,
+        carnet: state.carnet,
         prefs: state.prefs,
         faits: state.faits,
       }),
@@ -68,13 +71,5 @@ export function restaurer() {
     return donnees;
   } catch {
     return null;
-  }
-}
-
-export function effacer() {
-  try {
-    localStorage.removeItem(CLE);
-  } catch {
-    /* stockage désactivé */
   }
 }

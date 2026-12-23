@@ -3,7 +3,6 @@ import { api } from '../api.js';
 
 export function rendre() {
   return `<section style="--i:0">
-      <h2>Formations Parcoursup</h2>
       <form class="recherche" id="form-orientation" role="search">
         <label class="field"><span>Recherche</span><input id="q" name="q" placeholder="Formation, métier, ville" enterkeyhint="search" autocomplete="off" minlength="2" maxlength="80"></label>
         <button class="btn" type="submit">Chercher</button>
@@ -13,7 +12,7 @@ export function rendre() {
 }
 
 const squelette = () =>
-  Array.from({ length: 3 }, (_, i) => `<div class="squelette" style="--i:${i}" aria-hidden="true"></div>`).join('');
+  Array.from({ length: 3 }, () => '<span class="sk sk-bloc"></span>').join('');
 
 const nombre = valeur => (valeur == null ? '–' : String(Math.round(valeur)));
 
@@ -33,7 +32,7 @@ export async function chercher() {
     zone.innerHTML = resultats.length
       ? resultats
           .map(
-            (x, i) => `<div class="result" style="--i:${i}">
+            (x, i) => `<div class="card result" style="--i:${i}">
         <b>${esc(x.formation || 'Formation')}</b>
         <p class="sub">${esc(x.etablissement || 'Établissement inconnu')}${x.ville ? `, ${esc(x.ville)}` : ''}</p>
         <div class="stats">

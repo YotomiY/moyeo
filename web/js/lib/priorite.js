@@ -1,4 +1,5 @@
 // Priorités et regroupement des devoirs : fonctions pures, testées par tests/priorite.test.mjs.
+import { controle } from './grades.js';
 
 const REGLES = [
   { rang: 0, motif: /math/i },
@@ -46,4 +47,19 @@ export function grouper(devoirs, aujourdhui, limite = null) {
     else jours.push({ jour: entree.devoir.date, devoirs: [entree] });
   }
   return jours;
+}
+
+/** Contrôles annoncés dans les devoirs ou l'emploi du temps, du plus proche au plus lointain. */
+export function evaluations(devoirs, cours, debut, fin = '9999') {
+  const liste = [];
+  devoirs.forEach((d, index) => {
+    if (controle(d) && d.date >= debut && d.date <= fin)
+      liste.push({ type: 'devoir', index, matiere: d.matiere, date: d.date, texte: d.texte });
+  });
+  cours.forEach((c, index) => {
+    const date = c.debut.slice(0, 10);
+    if (c.controle && !c.annule && date >= debut && date <= fin)
+      liste.push({ type: 'cours', index, matiere: c.matiere, date, texte: 'Contrôle en cours' });
+  });
+  return liste.sort((a, b) => a.date.localeCompare(b.date) || rang(a.matiere) - rang(b.matiere));
 }

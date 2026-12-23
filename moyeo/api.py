@@ -9,7 +9,7 @@ import re
 import secrets
 import threading
 import time
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
@@ -29,15 +29,18 @@ from .models import (
     AmiEmploi,
     AmiNotes,
     AmisEmplois,
+    CarnetVersion,
     Classement,
     ClassementMatiere,
     ClePush,
+    Conge,
     Connexion,
     Cours,
     Devoir,
     DevoirFait,
     EtatReponse,
     Formation,
+    Information,
     Moyenne,
     NotesReponse,
     NotesRevelees,
@@ -52,8 +55,10 @@ from .models import (
     Prefs,
     Punition,
     RangLigne,
+    Repas,
     Retard,
     SessionReponse,
+    TexteInformation,
 )
 from .moyennes import moyennes as _moyennes
 
@@ -302,6 +307,96 @@ def lire_cours(
 ) -> list[Cours]:
     d, f = _plage(debut, fin)
     return [Cours(**lecon) for lecon in pronote.cours(session, d, f)]
+
+
+@routeur.get("/cours.ics")
+def exporter_cours(
+    debut: str | None = Query(default=None),
+    fin: str | None = Query(default=None),
+    session: pronote.Session = Depends(session_courante),
+) -> Response:
+    d, f = _plage(debut, fin)
+    contenu = calendrier.generer(pronote.cours(session, d, f), nom="Cours")
+    return Response(
+        content=contenu.encode("utf-8"),
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="moyeo-cours.ics"'},
+    )
+
+
+# Affichables sans risque dans l'onglet ; tout autre type est seulement téléchargé.
+_APERCUS = {
+    "pdf": "application/pdf",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "gif": "image/gif",
+    "webp": "image/webp",
+    "txt": "text/plain; charset=utf-8",
+}
+
+
+@routeur.get("/devoirs/fichier")
+def lire_fichier(
+    date: dt.date,
+    devoir: str = Query(pattern=r"^[0-9a-f]{16}$"),
+    rang: int = Query(default=0, ge=0, le=100),
+    session: pronote.Session = Depends(session_courante),
+) -> Response:
+    nom, contenu = pronote.fichier(session, date, devoir, rang)
+    type_ = _APERCUS.get(nom.rsplit(".", 1)[-1].lower())
+    nom = re.sub(r'[\x00-\x1f/\\]', "-", nom)
+    return Response(
+        content=contenu,
+        media_type=type_ or "application/octet-stream",
+        headers={
+            "Content-Disposition": f"{'inline' if type_ else 'attachment'}; filename*=UTF-8''{quote(nom, safe='')}"
+        },
+    )
+
+
+@routeur.get("/conges", response_model=list[Conge])
+def lire_conges(session: pronote.Session = Depends(session_courante)) -> list[Conge]:
+    return [Conge(**conge) for conge in pronote.conges(session)]
+
+
+@routeur.get("/menus", response_model=list[Repas])
+def lire_menus(
+    jour: str | None = Query(default=None),
+    session: pronote.Session = Depends(session_courante),
+) -> list[Repas]:
+    d = _jour(jour, dt.date.today())
+    return [Repas(**repas) for repas in pronote.menus(session, d - dt.timedelta(days=d.weekday()))]
+
+
+@routeur.get("/informations", response_model=list[Information])
+def lire_informations(session: pronote.Session = Depends(session_courante)) -> list[Information]:
+    return [Information(**info) for info in pronote.informations(session)]
+
+
+@routeur.get("/informations/texte", response_model=TexteInformation)
+def lire_information(
+    id: str = Query(min_length=1, max_length=300),
+    session: pronote.Session = Depends(session_courante),
+) -> TexteInformation:
+    return TexteInformation(texte=pronote.texte_information(session, id))
+
+
+@routeur.get("/etat/carnet", response_model=CarnetVersion)
+def lire_carnet(session: pronote.Session = Depends(session_courante)) -> CarnetVersion:
+    version, donnees = store.lire_carnet(session.compte)
+    return CarnetVersion(version=version, carnet=donnees)
+
+
+@routeur.put("/etat/carnet", response_model=CarnetVersion)
+def ecrire_carnet(
+    demande: CarnetVersion,
+    session: pronote.Session = Depends(session_courante),
+) -> CarnetVersion:
+    version = store.ecrire_carnet(session.compte, demande.version, demande.carnet.model_dump())
+    if version is None:
+        raise HTTPException(status_code=409, detail="Modifié entre-temps dans une autre fenêtre")
+    return CarnetVersion(version=version, carnet=demande.carnet)
 
 
 def _compte(session: pronote.Session) -> dict:
