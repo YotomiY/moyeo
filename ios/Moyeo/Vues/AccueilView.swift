@@ -9,6 +9,7 @@ struct AccueilView: View {
     @State private var aReveler: Fiche?
     @State private var csv: URL?
     @State private var filtre = ""
+    @Namespace private var espace
 
     private var base: String { Jour.aujourdhui() }
 
@@ -155,9 +156,15 @@ struct AccueilView: View {
                     Text("Aucune matière ne correspond.").foregroundStyle(.secondary)
                 } else {
                     Lignes(elements: visibles) { matiere in
-                        LigneMatiere(
-                            matiere: matiere, moyenne: m.par[matiere] ?? 0,
-                            notes: ordonnees.filter { $0.matiere == matiere })
+                        NavigationLink { MatiereView(matiere: matiere).arriveeZoom(matiere, espace) } label: {
+                            LigneMatiere(
+                                matiere: matiere, moyenne: m.par[matiere] ?? 0,
+                                notes: ordonnees.filter { $0.matiere == matiere })
+                            .contentShape(.rect)
+                            .departZoom(matiere, espace)
+                        }
+                        .buttonStyle(Pression())
+                        .accessibilityHint("Voir toutes les notes")
                     }
                 }
             }
@@ -205,9 +212,10 @@ private struct LigneMatiere: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 IconeMatiere(matiere: matiere)
-                Text(matiere).font(.subheadline.bold())
+                Text(matiere).font(.subheadline.bold()).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
                 Spacer()
-                Text(nombre(moyenne)).font(.system(.title3, design: .rounded, weight: .bold)).monospacedDigit()
+                Text(nombre(moyenne)).font(.system(.title3, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Color.primary)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }
             Jauge(part: moyenne / 20, couleur: StyleMatiere(matiere).couleur)
             if valeurs.count > 1, let premier = valeurs.first, let dernier = valeurs.last {

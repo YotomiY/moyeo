@@ -29,7 +29,10 @@ enum Veille {
         let fin = Jour.ajouter(base, 14)
         async let n = source.lire { try await $0.notes(periode: "") }
         async let d = source.lire { try await $0.devoirs(base, fin) }
+        let demain = Jour.ajouter(base, 1)
+        async let c = try? source.lire { try await $0.cours(base, demain) }
         guard let (reponse, devoirs) = try? await (n, d) else { return }
+        let proches = await c
 
         let notesConnues = Set(cache.notes.map(signature))
         let devoirsConnus = Set(cache.devoirs.map(\.cle))
@@ -41,6 +44,12 @@ enum Veille {
             $0.date <= finConnue && !devoirsConnus.contains($0.cle) && !(cache.faits[$0.cle] ?? $0.fait)
         }
 
+        var changes: [Alerte] = []
+        if let proches {
+            changes = changements(avant: cache.cours, apres: proches, debut: base, fin: demain, base: base)
+            cache.cours = cache.cours.filter { $0.jour < base || $0.jour > demain } + proches
+        }
+
         cache.notes = reponse.notes
         cache.periode = reponse.periode
         cache.devoirs = devoirs
@@ -48,10 +57,14 @@ enum Veille {
         // La déconnexion a pu effacer le cache pendant l'appel : ne pas le recréer.
         guard Stockage.lireCache()?.eleve == cache.eleve else { return }
         Stockage.ecrire(cache)
+        await Rappels.programmer(cache)
 
         // La valeur reste cachée : elle se découvre avec la roulette.
         for note in nouvelles.prefix(5) {
             await notifier("Nouvelle note", "\(note.matiere) : nouvelle note", id: "note-\(signature(note))", onglet: "accueil")
+        }
+        for alerte in changes.prefix(4) {
+            await notifier(alerte.titre, alerte.corps, id: alerte.id, onglet: "planning")
         }
         if let premier = ajoutes.first {
             let corps = ajoutes.count == 1
@@ -90,6 +103,6 @@ final class DelegueApp: NSObject, UIApplicationDelegate, UNUserNotificationCente
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         let onglet = response.notification.request.content.userInfo["onglet"] as? String
-        await MainActor.run { navigation.onglet = onglet == "devoirs" ? .devoirs : .accueil }
+        await MainActor.run { navigation.onglet = onglet == "devoirs" ? .devoirs : onglet == "planning" ? .planning : .accueil }
     }
 }

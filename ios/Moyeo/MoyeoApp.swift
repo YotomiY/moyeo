@@ -74,4 +74,6 @@ enum Onglet: Hashable, CaseIterable {
 @MainActor @Observable
 final class Navigation {
     var onglet = Onglet.accueil
+    /// Feuille « Ma carte » ouverte : c'est elle qui montre alors la carte reçue.
+    var maCarte = false
 }

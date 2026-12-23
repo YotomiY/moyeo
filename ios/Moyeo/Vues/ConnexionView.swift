@@ -109,7 +109,7 @@ struct ConnexionView: View {
                     .accessibilityLabel("Adresse du serveur Moyeo")
             } header: { Text("Serveur Moyeo, facultatif") } footer: {
                 Text(
-                    "Seulement pour les amis, le classement et la version web."
+                    "Seulement pour la version web et les amis mis à jour tout seuls."
                         + (sansServeur ? "" : " Ton mot de passe lui sera aussi envoyé ; il le conserve chiffré."))
             }
             Section {
@@ -162,21 +162,5 @@ struct ConnexionView: View {
                 erreur = erreurLisible(error)
             }
         }
-    }
-}
-
-/// À la place d'un écran qui a besoin du serveur Moyeo.
-struct SansServeur: View {
-    let texte: String
-    @State private var ajout = false
-    var body: some View {
-        ContentUnavailableView {
-            Label("Serveur Moyeo requis", systemImage: "server.rack")
-        } description: { Text(texte) } actions: {
-            Button("Ajouter mon serveur") { ajout = true }.boutonPrincipal()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { Fond() }
-        .sheet(isPresented: $ajout) { NavigationStack { ConnexionView() } }
     }
 }

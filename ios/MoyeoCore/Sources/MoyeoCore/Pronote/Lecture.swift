@@ -41,6 +41,11 @@ struct Moment {
         } else { heure = "" }
     }
 
+    init(jour: String) {
+        self.jour = jour
+        heure = ""
+    }
+
     var iso: String { "\(jour)T\(heure.isEmpty ? "00:00:00" : heure)" }
     var texte: String { "\(jour) \(heure.isEmpty ? "00:00:00" : heure)" }
     var pronote: String {
@@ -111,6 +116,36 @@ enum Lecture {
         let nomURL = nom.addingPercentEncoding(withAllowedCharacters: permis) ?? ""
         return Fichier(
             nom: nom, url: "\(c.racine)/FichiersExternes/\(c.chiffrement.chiffrer(jeton).hexa)/\(nomURL)?Session=\(c.numeroSession)")
+    }
+
+    static func repas(_ d: [String: Any], date: String) -> Repas? {
+        // Entrée, plat, accompagnement, autre, fromage, dessert.
+        let plats = [0, 1, 2, 3, 5, 4].compactMap { genre -> [String]? in
+            let aliments = liste(d["ListePlats"]).filter { entier($0["G"]) == genre }
+                .flatMap { liste($0["ListeAliments"]) }
+                .compactMap { texte($0["L"])?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            return aliments.isEmpty ? nil : aliments
+        }
+        return plats.isEmpty ? nil : Repas(date: date, soir: entier(d["G"]) == 1, plats: plats)
+    }
+
+    static func information(_ d: [String: Any]) -> Information? {
+        guard let id = texte(d["N"]) else { return nil }
+        return Information(
+            id: id, titre: texte(d["L"]) ?? "", auteur: texte(d["auteur"]) ?? "",
+            date: (Moment(texte(chemin(d, "dateDebut", "V"))) ?? Moment(texte(chemin(d, "dateCreation", "V"))))?.jour ?? "",
+            lue: vrai(d["lue"]), sondage: vrai(d["estSondage"]))
+    }
+
+    static func texteInformation(_ questions: Any?) -> String {
+        let brut = liste(questions).compactMap { texte(chemin($0, "texte", "V")) }.joined(separator: "\n\n")
+        // Les paragraphes disparaîtraient avec les balises.
+        let lignes = brut.replacingOccurrences(
+            of: "<br ?/?>|</p>|</div>|</li>", with: "\n", options: [.regularExpression, .caseInsensitive])
+        return sansHTML(lignes).replacingOccurrences(of: "\u{A0}", with: " ")
+            .replacingOccurrences(of: "[ \t]*\n\\s*\n\\s*", with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func cours(_ d: [String: Any], fins: [[String: Any]]) -> Cours? {

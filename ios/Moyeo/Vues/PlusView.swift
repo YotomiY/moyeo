@@ -13,8 +13,10 @@ struct PlusView: View {
                     tuile("Simulateur", "Et si j'avais 15 ?", "slider.horizontal.3", .blue, 0) { SimulateurView() }
                     tuile("Classement", "Entre amis", "trophy.fill", .orange, 1) { ClassementView() }
                     tuile("Absences", "Retards et punitions", "clock.badge.exclamationmark.fill", .pink, 2) { AbsencesView() }
-                    tuile("Orientation", "Formations Parcoursup", "graduationcap.fill", .purple, 3) { OrientationView() }
-                    tuile("Réglages", "Thème, alertes, compte", "gearshape.fill", .gray, 4) { ReglagesView() }
+                    tuile("Cantine", "Menus de la semaine", "fork.knife", .green, 3) { CantineView() }
+                    tuile("Informations", "De ton établissement", "megaphone.fill", .teal, 4) { InformationsView() }
+                    tuile("Orientation", "Formations Parcoursup", "graduationcap.fill", .purple, 5) { OrientationView() }
+                    tuile("Réglages", "Thème, alertes, compte", "gearshape.fill", .gray, 6) { ReglagesView() }
                 }
             }
             .navigationTitle("Plus")

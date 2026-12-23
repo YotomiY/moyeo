@@ -8,6 +8,8 @@ struct ReglagesView: View {
     @AppStorage("theme") private var theme = Theme.systeme
     @State private var autorisation = UNAuthorizationStatus.notDetermined
     @State private var actualisation = UIBackgroundRefreshStatus.available
+    @AppStorage("rappel-soir") private var rappel = true
+    @AppStorage("rappel-heure") private var rappelHeure = 18
     @State private var confirmation = false
     @State private var connexion = false
 
@@ -30,14 +32,21 @@ struct ReglagesView: View {
                         Task {
                             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
                             await relire()
+                            magasin.reprogrammerRappels()
                         }
+                    }
+                }
+                Toggle("Rappel la veille", isOn: $rappel)
+                if rappel {
+                    Picker("Heure du rappel", selection: $rappelHeure) {
+                        ForEach(Rappels.heures, id: \.self) { Text("\($0) h").tag($0) }
                     }
                 }
                 if actualisation != .available {
                     Button("Autoriser l'actualisation en arrière-plan") { ouvrirReglages(UIApplication.openSettingsURLString) }
                 }
             } header: { Text("Notifications") } footer: {
-                Text("L'iPhone choisit quand vérifier tes notes en arrière-plan : l'alerte peut arriver avec du retard, et s'arrête si tu fermes l'application de force.")
+                Text("Le rappel des devoirs et contrôles du lendemain arrive toujours à l'heure. Pour les notes, cours annulés et changements de salle, l'iPhone choisit quand vérifier : l'alerte peut avoir du retard, et s'arrête si tu fermes l'application de force.")
             }
             Section {
                 if magasin.demo {
@@ -51,7 +60,7 @@ struct ReglagesView: View {
                 }
             } header: { Text("Connexion") } footer: {
                 if !magasin.demo && magasin.serveur == nil {
-                    Text("Ajoute un serveur Moyeo pour retrouver tes amis et le classement.")
+                    Text("Tout fonctionne sans serveur. Il ajoute la version web et les amis mis à jour tout seuls.")
                 }
             }
             Section {
@@ -69,6 +78,7 @@ struct ReglagesView: View {
         .fondMoyeo()
         .navigationTitle("Réglages")
         .task(id: phase) { await relire() }
+        .onChange(of: [rappel ? 1 : 0, rappelHeure]) { magasin.reprogrammerRappels() }
         .sheet(isPresented: $connexion) { NavigationStack { ConnexionView() } }
         .alert("Supprimer toutes tes données Moyeo ?", isPresented: $confirmation) {
             Button("Supprimer", role: .destructive) { Task { await magasin.supprimerCompte() } }

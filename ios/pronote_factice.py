@@ -157,6 +157,24 @@ class Pronote:
             devoir(3, "HISTOIRE", "Hors de la plage demandée", 40),
         ]
 
+    def _menus(self, lundi: dt.date) -> list[dict]:
+        def plat(genre: int, *noms: str) -> dict:
+            return {"G": genre, "ListeAliments": _v([
+                {"L": n, "N": f"L{n}", "listeLabelsAlimentaires": _v([])} for n in noms])}
+        return [
+            {"Date": _date(lundi + dt.timedelta(days=j)), "ListeRepas": _v([
+                {"N": f"R{j}", "G": 0, "ListePlats": _v([
+                    plat(4, "Compote"), plat(0, "Carottes râpées"), plat(1, "Poulet rôti", "Omelette"), plat(2, "Riz")])}])}
+            for j in range(5)
+        ]
+
+    def _infos(self) -> list[dict]:
+        return [{
+            "N": "I#1", "L": "Journée portes ouvertes", "auteur": "Mme la Proviseure", "lue": False,
+            "dateCreation": _date(_jour(-3), "08:00:00"), "dateDebut": _date(_jour(-2)), "dateFin": _date(_jour(10)),
+            "nature": _v({"L": "Information"}), "estSondage": False, "reponseAnonyme": False,
+        }]
+
     def _presence(self) -> list[dict]:
         nature = _v({"L": "Retenue", "estAvecARParent": "non"})
         return [
@@ -222,10 +240,11 @@ class Pronote:
                         {"G": 13, "periodeParDefaut": _v({"N": "P#1"})}, {"G": 198, "periodeParDefaut": _v({"N": "P#2"})},
                     ]),
                 },
-                "listeOnglets": [{"G": 7}, {"G": 16, "Onglet": [{"G": 88}]}, {"G": 198}, {"G": 19}],
+                "listeOnglets": [{"G": 7}, {"G": 16, "Onglet": [{"G": 88}]}, {"G": 198}, {"G": 19}, {"G": 10}, {"G": 8}],
             }
         onglet = requete.get("Signature", {}).get("onglet")
-        attendus = {"Navigation": 7, "PageEmploiDuTemps": 16, "PageCahierDeTexte": 88, "DernieresNotes": 198, "PagePresence": 19}
+        attendus = {"Navigation": 7, "PageEmploiDuTemps": 16, "PageCahierDeTexte": 88, "DernieresNotes": 198, "PagePresence": 19,
+                    "PageMenus": 10, "PageActualites": 8}
         assert attendus[nom] == onglet, (nom, onglet)
         if nom == "PageEmploiDuTemps":
             assert data["ressource"]["N"] == "E#1" and data["NumeroSemaine"] == data["numeroSemaine"]
@@ -235,6 +254,17 @@ class Pronote:
             return {"ListeTravauxAFaire": _v(self._devoirs())}
         if nom == "DernieresNotes":
             return {"listeDevoirs": _v(self._notes(data["Periode"]["N"]))}
+        if nom == "PageMenus":
+            lundi = dt.datetime.strptime(data["date"]["V"].split()[0], "%d/%m/%Y").date()
+            assert lundi.weekday() == 0
+            return {"ListeJours": _v(self._menus(lundi))}
+        if nom == "PageActualites":
+            if "actualite" in data:
+                assert data["actualite"]["public"]["N"] == "E#1" and data["actualite"]["N"] == "I#1"
+                question = {"texte": _v("<div>Les portes ouvrent &agrave; 9&nbsp;h.</div><p>Merci de pr&eacute;venir.</p>"),
+                            "listePiecesJointes": _v([])}
+                return {"detailsActualite": {"listeQuestions": _v([question])}}
+            return {"listeModesAff": [{"G": 0, "listeActualites": _v(self._infos())}, {"G": 1, "listeActualites": _v([])}]}
         if nom == "PagePresence":
             assert re.fullmatch(r"\d\d/\d\d/\d{4} \d\d:\d\d:\d\d", data["DateDebut"]["V"])
             return {"listeAbsences": _v(self._presence())}

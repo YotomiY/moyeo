@@ -113,6 +113,72 @@ final class ParcoursTests: XCTestCase {
         capture("08-qui-est-libre")
     }
 
+    /// Détail d'une matière, puis rubriques de l'établissement.
+    func testMatiereEtEtablissement() {
+        ouvrirDemo()
+        let maths = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Maths' AND label CONTAINS 'depuis la 1re note'")).firstMatch
+        for _ in 0..<8 where !maths.isHittable { app.swipeUp(velocity: .slow) }
+        maths.tap()
+        voir("Notes · 2")
+        capture("20-matiere")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        onglet("Plus")
+        app.buttons["Cantine"].firstMatch.tap()
+        voir("Poulet rôti ou Omelette")
+        capture("21-cantine")
+        app.navigationBars["Cantine"].buttons.firstMatch.tap()
+        app.buttons["Informations"].firstMatch.tap()
+        let info = app.buttons.matching(NSPredicate(format: "label CONTAINS 'portes ouvertes'")).firstMatch
+        XCTAssertTrue(info.waitForExistence(timeout: 5))
+        capture("22-informations")
+        info.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Des volontaires'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    /// Échange de cartes, la sienne étant affichée : c'est le cas quand deux amis se scannent.
+    func testCarte() throws {
+        ouvrirDemo()
+        onglet("Amis")
+        app.buttons["Ma carte"].tap()
+        XCTAssertTrue(app.images["QR code de ta carte"].waitForExistence(timeout: 10))
+        capture("23-ma-carte")
+
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        let json = #"{"v":1,"i":"zoe","n":"Zoé","d":"\#(f.string(from: Date()))","j":13,"m":["Latin"],"c":[[0,600,60,0]],"y":{"Maths":19}}"#
+        let donnees = try (Data(json.utf8) as NSData).compressed(using: .zlib) as Data
+        let code = donnees.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        app.open(URL(string: "moyeo://ami?c=" + code)!)
+        let alerte = app.alerts["Ajouter Zoé ?"]
+        XCTAssertTrue(alerte.waitForExistence(timeout: 10))
+        capture("24-carte-recue")
+        alerte.buttons["Ajouter"].tap()
+        app.buttons["Fermer"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Zoé'")).firstMatch.waitForExistence(timeout: 5))
+        capture("25-amis")
+
+        onglet("Plus")
+        app.buttons["Classement"].firstMatch.tap()
+        voir("Zoé")
+    }
+
+    func testPlanningBalayer() {
+        ouvrirDemo()
+        onglet("Planning")
+        let aujourdhui = app.buttons["Aujourd'hui"]
+        XCTAssertFalse(aujourdhui.exists)
+        let cours = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Anglais'")).firstMatch
+        XCTAssertTrue(cours.waitForExistence(timeout: 5))
+        cours.swipeLeft()
+        XCTAssertTrue(aujourdhui.waitForExistence(timeout: 5))
+        capture("26-lendemain")
+        aujourdhui.tap()
+        XCTAssertTrue(aujourdhui.waitForNonExistence(timeout: 5))
+    }
+
     func testRoulette() {
         ouvrirDemo()
         let note = app.buttons.matching(NSPredicate(format: "label CONTAINS 'lancer la roulette'")).firstMatch
@@ -162,8 +228,18 @@ final class ParcoursTests: XCTestCase {
         voir("Lea")
         capture("11-connecte")
         onglet("Amis")
-        voir("Serveur Moyeo requis")
+        voir("Entre iPhone, sans serveur")
         capture("12-sans-serveur")
+        onglet("Plus")
+        app.buttons["Cantine"].firstMatch.tap()
+        voir("Poulet rôti ou Omelette", 15)
+        app.navigationBars["Cantine"].buttons.firstMatch.tap()
+        app.buttons["Informations"].firstMatch.tap()
+        let info = app.buttons.matching(NSPredicate(format: "label CONTAINS 'portes ouvertes'")).firstMatch
+        XCTAssertTrue(info.waitForExistence(timeout: 15))
+        info.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Merci de prévenir'")).firstMatch.waitForExistence(timeout: 15))
+        app.buttons["Fermer"].tap()
 
         // Le trousseau suffit pour revenir.
         app.terminate()
@@ -171,7 +247,9 @@ final class ParcoursTests: XCTestCase {
         voir("Évaluations à venir", 20)
 
         onglet("Amis")
-        app.buttons["Ajouter mon serveur"].tap()
+        let ajouter = app.buttons["Ajouter un serveur Moyeo"]
+        for _ in 0..<3 where !ajouter.isHittable { app.swipeUp() }
+        ajouter.tap()
         let serveur = app.textFields["Adresse du serveur Moyeo"]
         XCTAssertTrue(serveur.waitForExistence(timeout: 5))
         remplir(app.secureTextFields["Mot de passe"], "secret")
@@ -179,10 +257,12 @@ final class ParcoursTests: XCTestCase {
         let valider = app.buttons.matching(identifier: "valider-connexion").firstMatch
         for _ in 0..<3 where !valider.isHittable { app.swipeUp() }
         valider.tap()
-        XCTAssertTrue(app.buttons["Créer un code"].waitForExistence(timeout: 20))
+        voir("Ton code, par le serveur", 20)
 
         onglet("Amis")
-        app.buttons["Créer un code"].tap()
+        let creer = app.buttons["Créer un code"]
+        for _ in 0..<3 where !creer.isHittable { app.swipeUp() }
+        creer.tap()
         XCTAssertTrue(app.buttons["Copier"].waitForExistence(timeout: 10))
 
         onglet("Plus")

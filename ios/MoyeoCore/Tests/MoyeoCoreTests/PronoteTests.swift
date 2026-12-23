@@ -77,6 +77,14 @@ final class PronoteTests: XCTestCase {
             XCTAssertEqual(devoirs.count, 2)
             XCTAssertEqual(cours.count, 45)
             XCTAssertEqual(absences.punitions.count, 2)
+            let menus = try await c.menus(base)
+            XCTAssertEqual(menus.count, 5)
+            XCTAssertEqual(menus[0], Repas(date: Jour.lundi(base), plats: [["Carottes râpées"], ["Poulet rôti", "Omelette"], ["Riz"], ["Compote"]]))
+            let infos = try await c.informations()
+            XCTAssertEqual(infos.map(\.titre), ["Journée portes ouvertes"])
+            XCTAssertFalse(infos[0].lue)
+            let texte = try await c.texteInformation(infos[0])
+            XCTAssertEqual(texte, "Les portes ouvrent à 9 h.\nMerci de prévenir.")
             let ancienne = try await c.notes(periode: "Trimestre 1 + été")
             XCTAssertEqual(ancienne.notes.count, 2)
         }
@@ -124,6 +132,10 @@ final class PronoteTests: XCTestCase {
         let devoirs = try await c.devoirs(Jour.ajouter(base, -60), Jour.ajouter(base, 60))
         let cours = try await c.cours(Jour.ajouter(base, -28), Jour.ajouter(base, 28))
         let vie = try await c.absences()
+        var menus = 0
+        for s in -4...1 { menus += try await c.menus(Jour.ajouter(base, 7 * s)).count }
+        print("PRONOTE menus:", menus, "informations:", try await c.informations().count)
+        XCTAssertGreaterThan(menus, 0)
         print("PRONOTE:", eleve, notes, devoirs.count, cours.count, vie.absences.count, vie.retards.count, vie.punitions.count)
         XCTAssertFalse(cours.isEmpty)
     }
@@ -157,8 +169,7 @@ final class PronoteTests: XCTestCase {
         let devoirs = try await c.devoirs(base, Jour.ajouter(base, 14))
         let devoirsAttendus = try await api.devoirs(base, Jour.ajouter(base, 14))
         XCTAssertEqual(sansSession(devoirs), sansSession(devoirsAttendus))
-        // Le serveur oublie le dernier jour demandé.
-        let cours = try await c.cours(base, Jour.ajouter(base, 13))
+        let cours = try await c.cours(base, Jour.ajouter(base, 14))
         let coursAttendus = try await api.cours(base, Jour.ajouter(base, 14))
         XCTAssertEqual(cours, coursAttendus)
         #endif

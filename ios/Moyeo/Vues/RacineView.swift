@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RacineView: View {
     @Environment(Magasin.self) private var magasin
+    @Environment(Navigation.self) private var navigation
     @State private var reconnexion = false
 
     var body: some View {
@@ -21,7 +22,32 @@ struct RacineView: View {
         .task { await magasin.demarrer() }
         .overlay(alignment: .bottom) { Messages(reconnexion: $reconnexion) }
         .sheet(isPresented: $reconnexion) { NavigationStack { ConnexionView() } }
+        .onOpenURL { magasin.recevoir($0) }
+        .modifier(CarteRecue(active: !navigation.maCarte))
         .onChange(of: magasin.liaison) { _, etat in if etat == .aJour { reconnexion = false } }
+    }
+}
+
+/// Demande l'accord de l'élève avant d'ajouter une carte ouverte.
+struct CarteRecue: ViewModifier {
+    @Environment(Magasin.self) private var magasin
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Ajouter \(magasin.carteProposee?.nom ?? "cet ami") ?",
+            isPresented: Binding(
+                get: { active && magasin.carteProposee != nil && magasin.phase == .application },
+                set: { if !$0 { magasin.carteProposee = nil } }),
+            presenting: magasin.carteProposee
+        ) { carte in
+            Button("Ajouter") { magasin.accepter(carte) }
+            Button("Annuler", role: .cancel) {}
+        } message: { carte in
+            Text(
+                "Son emploi du temps, jusqu'au \(Jour.court(carte.fin))"
+                    + (carte.moyennes.isEmpty ? "." : ", et ses moyennes par matière."))
+        }
     }
 }
 

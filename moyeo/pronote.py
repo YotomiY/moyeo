@@ -395,6 +395,15 @@ def devoirs(session: Session, debut: dt.date, fin: dt.date) -> list[dict[str, An
     return _avec_verrou(session, action)
 
 
+def _lecons(client: pronotepy.Client, debut: dt.date, fin: dt.date) -> list[Any]:
+    """Cours de `debut` à `fin` inclus : pronotepy s'arrête à minuit au début du dernier jour."""
+    return [
+        lecon
+        for lecon in client.lessons(debut, fin + dt.timedelta(days=1))
+        if lecon.start.date() <= fin
+    ]
+
+
 def cours(session: Session, debut: dt.date, fin: dt.date) -> list[dict[str, Any]]:
     def action(client: pronotepy.Client) -> list[dict[str, Any]]:
         return [
@@ -407,7 +416,7 @@ def cours(session: Session, debut: dt.date, fin: dt.date) -> list[dict[str, Any]
                 "controle": bool(lecon.test),
                 "prof": getattr(lecon, "teacher_name", "") or "",
             }
-            for lecon in client.lessons(debut, fin)
+            for lecon in _lecons(client, debut, fin)
         ]
 
     return _avec_verrou(session, action)
@@ -419,7 +428,7 @@ _verrou_partage = threading.Lock()
 def cours_partage(client: pronotepy.Client, debut: dt.date, fin: dt.date) -> list[dict[str, Any]]:
     """Vue strictement partageable : liste blanche de champs, jamais de note."""
     with _verrou_partage:
-        lecons = list(client.lessons(debut, fin))
+        lecons = _lecons(client, debut, fin)
     return [
         {
             "matiere": normaliser(lecon.subject.name) if lecon.subject else "Cours",

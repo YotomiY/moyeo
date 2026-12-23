@@ -158,6 +158,49 @@ public actor ClientPronote: SourceScolaire {
         }
     }
 
+    /// Menus de la semaine qui contient `jour`.
+    public func menus(_ jour: String) async throws -> [Repas] {
+        let lundi = Moment(jour: Jour.lundi(jour))
+        return try await avecSession { c in
+            let r = try await c.appeler("PageMenus", onglet: 10, ["date": ["_T": 7, "V": lundi.pronote] as [String: Any]])
+            return liste(r["ListeJours"]).flatMap { j -> [Repas] in
+                guard let date = Moment(texte(chemin(j, "Date", "V")))?.jour else { return [] }
+                return liste(j["ListeRepas"]).compactMap { Lecture.repas($0, date: date) }
+            }
+            .sorted { ($0.date, $0.soir ? 1 : 0) < ($1.date, $1.soir ? 1 : 0) }
+        }
+    }
+
+    /// Informations et sondages, du plus récent au plus ancien. Lecture seule :
+    /// rien n'est marqué comme lu dans PRONOTE.
+    public func informations() async throws -> [Information] {
+        try await avecSession { c in
+            let r = try await c.appeler("PageActualites", onglet: 8, ["modesAffActus": ["_T": 26, "V": "[0..3]"] as [String: Any]])
+            guard r["listeModesAff"] != nil else { throw ErreurAPI.inattendue }
+            var vues = Set<String>()
+            return liste(r["listeModesAff"]).flatMap { liste($0["listeActualites"]) }
+                .compactMap(Lecture.information)
+                .filter { vues.insert($0.id).inserted }
+                .sorted { $0.date > $1.date }
+        }
+    }
+
+    public func texteInformation(_ information: Information) async throws -> String {
+        try await avecSession { c in
+            let r = try await c.appeler(
+                "PageActualites", onglet: 8,
+                [
+                    "actualite": [
+                        "N": information.id, "genrePublic": 4,
+                        "public": ["N": c.ressource["N"] ?? "", "G": 4] as [String: Any],
+                    ] as [String: Any],
+                    "genreRequeteActualite": 1, "modeAffActu": 0,
+                ])
+            guard let questions = chemin(r, "detailsActualite", "listeQuestions") else { throw ErreurAPI.inattendue }
+            return Lecture.texteInformation(questions)
+        }
+    }
+
     // MARK: Session
 
     private func enFile<T: Sendable>(_ action: @escaping @Sendable () async throws -> T) async throws -> T {

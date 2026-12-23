@@ -27,12 +27,18 @@ final class Magasin {
     private(set) var vieScolaire: VieScolaire?
     private(set) var partages: [Partage] = []
     private(set) var amis: [Ami] = []
-    private(set) var amisCours: [AmiEmploi] = []
-    private(set) var classement: Classement?
+    /// Emplois du temps reçus par le serveur ou de la démo.
+    private var emploisServeur: [AmiEmploi] = []
+    private var classementServeur: Classement?
+    /// Cartes reçues d'amis, sans serveur.
+    private(set) var cartes: [CarteAmi] = []
+    /// Carte ouverte, en attente de l'accord de l'élève.
+    var carteProposee: CarteAmi?
 
     @ObservationIgnored private var joursCharges: Set<String> = []
     @ObservationIgnored private var periodeChoisie = ""
     @ObservationIgnored private var minuteur: Task<Void, Never>?
+    @ObservationIgnored private var rappels: Task<Void, Never>?
     @ObservationIgnored private var dernierRafraichissement = Date.distantPast
     @ObservationIgnored private var demandeAmis = 0
     @ObservationIgnored private var chargeLe: [String: Date] = [:]
@@ -45,6 +51,13 @@ final class Magasin {
     private(set) var pronote: ClientPronote?
     var api: ClientAPI? { serveur.map { ClientAPI(serveur: $0) } }
     private var source: Source { Source(pronote: pronote, serveur: api) }
+
+    func amisCours(_ jour: String) -> [AmiEmploi] { emploisServeur + cartes.map { $0.emploi(le: jour) } }
+    /// Absent tant que le serveur, s'il y en a un, n'a pas répondu.
+    var classement: Classement? {
+        if serveur != nil, !demo, classementServeur == nil, cartes.isEmpty { return nil }
+        return classementLocal(eleve: eleve, notes: notes, cartes: cartes, serveur: classementServeur)
+    }
 
     func fait(_ d: Devoir) -> Bool { faits[d.cle] ?? d.fait }
     func verrouillee(_ n: Note) -> Bool { estVerrouillee(n, revelees: revelees) }
@@ -121,6 +134,7 @@ final class Magasin {
         guard let nom = direct?.eleve ?? parServeur else { throw ErreurAPI.inattendue }
 
         if nom != eleve || identifiants.identifiant != Stockage.identifiant { viderDonnees() }
+        if let ancien = Stockage.lireCache()?.eleve, ancien != nom { Stockage.effacerCartes() }
         Stockage.serveur = serveur
         self.serveur = serveur
         if serveur == nil { Stockage.effacerCookies() }
@@ -145,6 +159,7 @@ final class Magasin {
             guard (error as? ErreurAPI)?.sessionExpiree != true, restaurerCache() else { throw error }
         }
         phase = .application
+        cartes = Stockage.lireCartes()
         demarrerMinuteur()
     }
 
@@ -161,8 +176,8 @@ final class Magasin {
         cours = d.cours
         vieScolaire = d.vieScolaire
         amis = d.amis
-        amisCours = d.amisCours
-        classement = d.classement
+        emploisServeur = d.amisCours
+        classementServeur = d.classement
         phase = .application
     }
 
@@ -187,8 +202,11 @@ final class Magasin {
 
     private func fermerLocalement() {
         minuteur?.cancel()
+        rappels?.cancel()
         if !demo {
             Stockage.effacerCache()
+            Stockage.effacerCartes()
+            Rappels.annuler()
             Stockage.effacerCookies()
             Stockage.pronoteRefuse = false
             Trousseau.effacer()
@@ -215,8 +233,9 @@ final class Magasin {
         vieScolaire = nil
         partages = []
         amis = []
-        amisCours = []
-        classement = nil
+        emploisServeur = []
+        classementServeur = nil
+        cartes = []
         joursCharges = []
         periodeChoisie = ""
     }
@@ -281,6 +300,7 @@ final class Magasin {
         revelees = Stockage.revelees(eleve) ?? Set(notes.filter { $0.note != nil }.map(signature))
         liaison = .horsLigne
         phase = .application
+        cartes = Stockage.lireCartes()
         demarrerMinuteur()
         return true
     }
@@ -288,10 +308,108 @@ final class Magasin {
     private func sauver() {
         // Le cache sert de référence à la veille : seulement la période courante.
         guard !demo, periodeChoisie.isEmpty else { return }
-        Stockage.ecrire(
-            Cache(
-                eleve: eleve, periode: periode, notes: notes, devoirs: devoirs, finDevoirs: finDevoirs,
-                cours: cours, prefs: prefs, faits: faits))
+        let cache = Cache(
+            eleve: eleve, periode: periode, notes: notes, devoirs: devoirs, finDevoirs: finDevoirs,
+            cours: cours, prefs: prefs, faits: faits)
+        Stockage.ecrire(cache)
+        programmerRappels(cache)
+    }
+
+    /// Une seule programmation à la fois, pour les cochages rapides.
+    private func programmerRappels(_ cache: Cache) {
+        rappels?.cancel()
+        rappels = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, connecte else { return }
+            await Rappels.programmer(cache)
+        }
+    }
+
+    /// Après un changement de réglage.
+    func reprogrammerRappels() {
+        if let cache = Stockage.lireCache() { programmerRappels(cache) }
+    }
+
+    // MARK: PRONOTE en direct
+
+    private func direct<T: Sendable>(_ action: @Sendable (ClientPronote) async throws -> T) async throws -> T {
+        guard let pronote, !Stockage.pronoteRefuse else { throw ErreurAPI.refusee }
+        do { return try await action(pronote) } catch let erreur as ErreurAPI {
+            if erreur.sessionExpiree || erreur.pinRequis {
+                Stockage.pronoteRefuse = true
+                liaison = .sessionExpiree
+            }
+            throw erreur
+        }
+    }
+
+    func menus(_ jour: String) async throws -> [Repas] {
+        if demo { return jour == Jour.lundi(Jour.aujourdhui()) ? Demo().menus : [] }
+        return try await direct { try await $0.menus(jour) }
+    }
+
+    func informations() async throws -> [Information] {
+        if demo { return Demo().informations }
+        return try await direct { try await $0.informations() }
+    }
+
+    func texteInformation(_ i: Information) async throws -> String {
+        if demo { return Demo().texteInformation }
+        return try await direct { try await $0.texteInformation(i) }
+    }
+
+    // MARK: Cartes d'amis
+
+    /// Ma carte pour les deux semaines à venir.
+    func maCarte(avecMoyennes: Bool) async throws -> CarteAmi {
+        let base = Jour.aujourdhui()
+        try await assurerCours(base)
+        return CarteAmi(
+            id: demo ? "demo" : Stockage.idCarte, nom: eleve, debut: base, fin: Jour.ajouter(base, 13), cours: cours,
+            moyennes: avecMoyennes ? moyennes(notes).par : [:])
+    }
+
+    /// Lien ou fichier `.moyeo` ouvert depuis l'appareil photo, AirDrop, un message…
+    func recevoir(_ url: URL) {
+        var lien = url.absoluteString
+        if url.isFileURL {
+            let acces = url.startAccessingSecurityScopedResource()
+            defer { if acces { url.stopAccessingSecurityScopedResource() } }
+            guard let taille = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, taille < 20_000,
+                let texte = try? String(contentsOf: url, encoding: .utf8)
+            else { return toast = "Fichier illisible." }
+            lien = texte
+        }
+        guard let carte = CarteAmi(lien: lien) else { return toast = "Cette carte n'est pas valide." }
+        if !demo, carte.id == Stockage.idCarte { return toast = "C'est ta propre carte." }
+        carteProposee = carte
+    }
+
+    func accepter(_ carte: CarteAmi) {
+        let connue = cartes.contains { $0.id == carte.id }
+        cartes = (cartes.filter { $0.id != carte.id } + [carte]).sorted { $0.nom < $1.nom }
+        if !demo { Stockage.ecrire(cartes) }
+        toast = connue ? "Carte de \(carte.nom) mise à jour" : "\(carte.nom) est dans tes amis"
+    }
+
+    func retirer(_ carte: CarteAmi) {
+        cartes.removeAll { $0.id == carte.id }
+        if !demo { Stockage.ecrire(cartes) }
+    }
+
+    /// Les deux semaines à venir, pour l'application Calendrier.
+    func exporterCalendrier() async -> URL? {
+        let base = Jour.aujourdhui()
+        let url = URL.temporaryDirectory.appending(path: "Cours.ics")
+        do {
+            try await assurerCours(base)
+            let fin = Jour.ajouter(base, 13)
+            try calendrierICS(cours.filter { $0.jour >= base && $0.jour <= fin }).write(to: url, options: [.atomic, .completeFileProtection])
+            return url
+        } catch {
+            signaler(error, "Export impossible")
+            return nil
+        }
     }
 
     func rafraichir(manuel: Bool = false) async {
@@ -377,7 +495,7 @@ final class Magasin {
         do {
             let liste = try await api.emploisAmis(Jour.ajouter(jour, -3), Jour.ajouter(jour, 10))
             // Une réponse plus ancienne ne doit pas remplacer le jour affiché.
-            if demande == demandeAmis { amisCours = liste }
+            if demande == demandeAmis { emploisServeur = liste }
         } catch { signaler(error, "Emplois des amis indisponibles", serveur: true) }
     }
 
@@ -395,10 +513,10 @@ final class Magasin {
     }
 
     func chargerClassement(force: Bool = false) async {
-        guard let api, !demo, force || classement == nil || perime("classement") else { return }
+        guard let api, !demo, force || classementServeur == nil || perime("classement") else { return }
         let base = Jour.aujourdhui()
         await tenter("Classement indisponible", serveur: true) {
-            classement = try await api.classement(base, Jour.ajouter(base, 14))
+            classementServeur = try await api.classement(base, Jour.ajouter(base, 14))
             chargeLe["classement"] = Date()
         }
     }

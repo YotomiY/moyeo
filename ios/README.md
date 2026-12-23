@@ -1,8 +1,8 @@
 # Moyeo pour iOS
 
 Application native en SwiftUI (iOS 17 et plus, iPhone et iPad). Elle se connecte
-directement à PRONOTE. Un serveur Moyeo est facultatif : il ajoute les amis, le
-classement et la synchronisation avec la version web.
+directement à PRONOTE. Un serveur Moyeo est facultatif : il tient à jour tout seul
+les emplois du temps des amis et ajoute la version web.
 
 ## Connexion directe à PRONOTE
 
@@ -71,7 +71,23 @@ Tailscale fournit un vrai certificat : ni le serveur ni l'application ne changen
 L'adresse brute en `100.x.y.z` ne convient pas, l'application la refuse sans
 certificat valide. Tailscale doit rester actif sur l'iPhone.
 
+## Amis sans serveur
+
+*Amis → Ma carte* affiche un QR code qui contient l'emploi du temps des deux
+semaines à venir : matières et horaires, et les moyennes si l'élève l'active. Rien
+ne passe par Internet. La carte ne se met pas à jour et peut être retransmise. À
+distance, la même carte s'envoie en fichier `.moyeo`.
+
+## Siri et Raccourcis
+
+« Prochain cours avec Moyeo » et « Devoirs pour demain avec Moyeo » répondent à
+partir des dernières données gardées sur l'iPhone.
+
 ## Notifications
+
+Le rappel des devoirs et contrôles du lendemain est programmé d'avance sur
+l'iPhone : il arrive à l'heure choisie. Les alertes de nouvelles notes, de cours
+annulés et de changements de salle dépendent d'iOS.
 
 Le Web Push du serveur ne peut pas atteindre une application native. Elle
 interroge donc elle-même PRONOTE, ou le serveur, quand iOS la réveille en arrière-plan, puis
@@ -94,7 +110,8 @@ python ios/serveur-factice.py --host 0.0.0.0
 
 | Sur l'iPhone, sans serveur | Avec le serveur Moyeo |
 | --- | --- |
-| Notes, devoirs, emploi du temps, absences, en direct de PRONOTE | Codes de partage, emplois du temps et classement des amis |
+| Notes, devoirs, emploi du temps, absences, cantine, informations, en direct de PRONOTE | Emplois du temps et moyennes des amis tenus à jour tout seuls |
+| Amis et classement par carte (QR code ou fichier) | Codes de partage à 6 chiffres |
 | Moyennes, simulateur, statistiques, roulette, export CSV | Secours si la connexion directe cesse de fonctionner |
 | Recherche Parcoursup (appel direct aux données ouvertes) | Synchronisation avec la version web |
 | Dernières données, consultables hors ligne | Administration |

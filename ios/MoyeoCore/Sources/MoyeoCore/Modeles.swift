@@ -145,6 +145,42 @@ public struct VieScolaire: Codable, Sendable {
     }
 }
 
+/// Un repas de la cantine. Seulement en connexion directe à PRONOTE.
+public struct Repas: Codable, Hashable, Identifiable, Sendable {
+    public var date: String
+    public var soir: Bool
+    /// Entrées, plats, accompagnements… dans l'ordre du repas.
+    public var plats: [[String]]
+    public var id: String { "\(date)-\(soir)" }
+
+    public init(date: String, soir: Bool = false, plats: [[String]]) {
+        self.date = date
+        self.soir = soir
+        self.plats = plats
+    }
+}
+
+/// Une information de l'établissement. Seulement en connexion directe à PRONOTE.
+public struct Information: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var titre: String
+    public var auteur: String
+    public var date: String
+    public var lue: Bool
+    public var sondage: Bool
+
+    public init(
+        id: String, titre: String, auteur: String, date: String, lue: Bool = true, sondage: Bool = false
+    ) {
+        self.id = id
+        self.titre = titre
+        self.auteur = auteur
+        self.date = date
+        self.lue = lue
+        self.sondage = sondage
+    }
+}
+
 public struct SessionReponse: Codable, Sendable {
     public var eleve: String
     public var expire_dans: Int

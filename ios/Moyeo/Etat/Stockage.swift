@@ -61,6 +61,36 @@ enum Stockage {
 
     static func effacerCache() { try? FileManager.default.removeItem(at: fichier) }
 
+    // Cartes reçues d'amis, sans serveur.
+    private static var fichierCartes: URL { dossier.appending(path: "cartes.json") }
+
+    static func lireCartes() -> [CarteAmi] {
+        guard let donnees = try? Data(contentsOf: fichierCartes) else { return [] }
+        return (try? JSONDecoder().decode([CarteAmi].self, from: donnees)) ?? []
+    }
+
+    static func ecrire(_ cartes: [CarteAmi]) {
+        guard let donnees = try? JSONEncoder().encode(cartes) else { return }
+        try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
+        try? donnees.write(to: fichierCartes, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    static func effacerCartes() {
+        try? FileManager.default.removeItem(at: fichierCartes)
+        defauts.removeObject(forKey: "ma-carte")
+    }
+
+    /// Tiré au hasard : dit seulement à mes amis quelle ancienne carte remplacer.
+    static var idCarte: String {
+        if let id = defauts.string(forKey: "ma-carte") { return id }
+        let id = UUID().uuidString.prefix(8).lowercased()
+        defauts.set(id, forKey: "ma-carte")
+        return id
+    }
+
+    static var rappelActif: Bool { defauts.object(forKey: "rappel-soir") as? Bool ?? true }
+    static var rappelHeure: Int { defauts.object(forKey: "rappel-heure") as? Int ?? 18 }
+
     static func revelees(_ eleve: String) -> Set<String>? {
         let tout = defauts.dictionary(forKey: "revelees") as? [String: [String]]
         return tout?[eleve].map(Set.init)

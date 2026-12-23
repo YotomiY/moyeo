@@ -7,12 +7,23 @@ struct PlanningView: View {
     @State private var semaine = false
     @State private var fiche: Fiche?
     @State private var creneau: Creneau?
+    @State private var calendrier: URL?
+    /// Sens du dernier déplacement : 1 vers le futur, −1 vers le passé.
+    @State private var sens = 1
+
+    /// Retient le sens avant de changer de jour, pour l'animation.
+    private var choix: Binding<String> {
+        Binding(get: { jour }, set: { nouveau in
+            sens = nouveau >= jour ? 1 : -1
+            jour = nouveau
+        })
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    BandeSemaine(jour: $jour)
+                    BandeSemaine(jour: choix)
                     HStack {
                         Text(majuscule(Jour.long(jour))).font(.system(.title3, design: .rounded, weight: .bold)).contentTransition(.numericText())
                         Spacer()
@@ -29,7 +40,11 @@ struct PlanningView: View {
                     } else {
                         JourView(jour: jour, fiche: $fiche, creneau: $creneau)
                             .id(jour)
-                            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                            .transition(.asymmetric(
+                                insertion: .move(edge: sens > 0 ? .trailing : .leading).combined(with: .opacity),
+                                removal: .opacity))
+                            .contentShape(.rect)
+                            .simultaneousGesture(balayage)
                     }
                 }
                 .padding(16)
@@ -43,15 +58,18 @@ struct PlanningView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if jour != Jour.aujourdhui() {
-                        Button("Aujourd'hui") { jour = Jour.aujourdhui() }
+                        Button("Aujourd'hui") { choix.wrappedValue = Jour.aujourdhui() }
                     }
-                    if magasin.demo || magasin.serveur != nil { Menu {
+                    Menu {
                         Picker("Affichage des amis", selection: modeAmis) {
                             Text("Moi seul").tag(ModeAmis.seul)
                             Text("Côte à côte").tag(ModeAmis.parallele)
                             Text("Au clic").tag(ModeAmis.clic)
                         }
-                    } label: { Label("Affichage des amis", systemImage: "person.2") } }
+                        Button("Ajouter au calendrier", systemImage: "calendar.badge.plus") {
+                            Task { calendrier = await magasin.exporterCalendrier() }
+                        }
+                    } label: { Label("Options du planning", systemImage: "ellipsis") }
                 }
             }
             .task(id: jour) {
@@ -65,7 +83,17 @@ struct PlanningView: View {
                 await magasin.chargerPlanning(jour)
             }
             .sheet(item: $fiche) { FicheView(fiche: $0) }
+            .sheet(item: $calendrier) { FeuillePartage(url: $0) }
             .sheet(item: $creneau) { QuiEstLibreView(jour: jour, creneau: $0) }
+        }
+    }
+
+    /// Balayer de côté change de jour, sauf quand les colonnes d'amis défilent.
+    private var balayage: some Gesture {
+        DragGesture(minimumDistance: 30).onEnded { g in
+            let (x, y) = (g.translation.width, g.translation.height)
+            guard magasin.prefs.modeAmis != .parallele, abs(x) > 60, abs(x) > abs(y) * 2 else { return }
+            choix.wrappedValue = Jour.ajouter(jour, x < 0 ? 1 : -1)
         }
     }
 
@@ -148,7 +176,7 @@ private struct JourView: View {
     var body: some View {
         let mode = magasin.prefs.modeAmis
         let journee = construireJournee(magasin.cours, jour: jour)
-        let amis = mode == .parallele ? magasin.amisCours : []
+        let amis = mode == .parallele ? magasin.amisCours(jour) : []
         if !journee.aDesCours && mode == .seul {
             Vide(texte: "Pas de cours ce jour-là. Profite du temps libre.", icone: "sun.max")
         } else {
@@ -334,12 +362,12 @@ private struct QuiEstLibreView: View {
     let creneau: Creneau
 
     var body: some View {
-        let gens = quiEstLibre(magasin.amisCours, jour: jour, debut: creneau.debut, fin: creneau.fin)
+        let gens = quiEstLibre(magasin.amisCours(jour), jour: jour, debut: creneau.debut, fin: creneau.fin)
         let disponibles = gens.filter { !$0.creneaux.isEmpty }.count
         NavigationStack {
             List {
                 if gens.isEmpty {
-                    Text("Aucun ami enregistré. Ajoute un code de partage dans l'onglet Amis.")
+                    Text("Aucun ami enregistré. Échangez vos cartes dans l'onglet Amis.")
                 } else {
                     Section("\(pluriel(disponibles, "personne")) \(disponibles > 1 ? "disponibles" : "disponible") sur \(gens.count)") {
                         ForEach(gens) { g in

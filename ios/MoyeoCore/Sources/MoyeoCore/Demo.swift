@@ -12,6 +12,9 @@ public struct Demo: Sendable {
     public let amis: [Ami]
     public let amisCours: [AmiEmploi]
     public let classement: Classement
+    public let menus: [Repas]
+    public let informations: [Information]
+    public let texteInformation = "Les portes du lycée ouvrent samedi de 9 h à 16 h. Des volontaires sont recherchés pour guider les visiteurs."
 
     public init(base: String = Jour.aujourdhui()) {
         func j(_ n: Int) -> String { Jour.ajouter(base, n) }
@@ -46,6 +49,18 @@ public struct Demo: Sendable {
             c("Maths", 1, "08:00", "09:00", "A04", "M. Petit"),
             c("SVT", 2, "11:30", "12:30", "Labo"),
             c("Français", 3, "09:00", "10:00", "D02"),
+        ]
+        let lundi = Jour.lundi(base)
+        menus = [
+            [["Carottes râpées"], ["Poulet rôti", "Omelette"], ["Riz"], ["Compote"]],
+            [["Taboulé"], ["Poisson pané"], ["Épinards"], ["Yaourt"]],
+            [["Soupe de légumes"], ["Lasagnes"], ["Salade"], ["Fruit"]],
+            [["Betteraves"], ["Curry de lentilles"], ["Semoule"], ["Crème dessert"]],
+            [["Œuf mayonnaise"], ["Hachis parmentier"], ["Salade"], ["Fruit"]],
+        ].enumerated().map { Repas(date: Jour.ajouter(lundi, $0.offset), plats: $0.element) }
+        informations = [
+            Information(id: "demo-1", titre: "Journée portes ouvertes", auteur: "La direction", date: j(-1), lue: false),
+            Information(id: "demo-2", titre: "Choix des spécialités", auteur: "Vie scolaire", date: j(-6), sondage: true),
         ]
         vieScolaire = VieScolaire(
             absences: [
