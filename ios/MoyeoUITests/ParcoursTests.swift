@@ -238,7 +238,11 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(ligne.waitForExistence(timeout: 5))
         montrer(ligne)
         ligne.tap()
-        app.buttons["Planifier mes révisions"].tap()
+        // La fiche s'ouvre à mi-hauteur : le bouton peut être plus bas.
+        XCTAssertTrue(app.buttons["Fermer"].waitForExistence(timeout: 5))
+        let planifier = app.buttons["Planifier mes révisions"]
+        for _ in 0..<4 where !planifier.waitForExistence(timeout: 1) || !planifier.isHittable { app.swipeUp() }
+        planifier.tap()
         XCTAssertTrue(app.navigationBars["Planifier"].waitForExistence(timeout: 5))
         capture("42-planifier")
         app.navigationBars["Planifier"].buttons["Enregistrer"].tap()
