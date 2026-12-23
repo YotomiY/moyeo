@@ -269,7 +269,10 @@ final class ParcoursTests: XCTestCase {
         ouvrirDemo()
         onglet("Plus")
         tuile("Réveil")
-        app.switches["Me réveiller selon mes cours"].firstMatch.switches.firstMatch.tap()
+        // La ligne entière est un interrupteur : seul le bord droit réagit.
+        let actif = app.switches["Me réveiller selon mes cours"].firstMatch
+        XCTAssertTrue(actif.waitForExistence(timeout: 5))
+        actif.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         // Maths à 8 h demain : 20 min de trajet et 45 min de préparation.
         XCTAssertTrue(contient("06:55").waitForExistence(timeout: 5))
         app.steppers.firstMatch.buttons.element(boundBy: 1).tap()
@@ -333,7 +336,8 @@ final class ParcoursTests: XCTestCase {
 
     /// Vraie connexion à `serveur-factice.py` : PRONOTE en direct, relance, puis
     /// ajout du serveur Moyeo.
-    func testConnexion() async throws {
+    /// Nommé pour passer en dernier : interrompu, il laisserait l'élève connecté pour les autres.
+    func testZConnexion() async throws {
         let sante = URL(string: "http://127.0.0.1:8765/api/v1/sante")!
         guard (try? await URLSession.shared.data(from: sante)) != nil else { throw XCTSkip("serveur-factice.py n'est pas lancé") }
         app.terminate()
@@ -361,8 +365,10 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS 'Fiche'")).firstMatch.waitForExistence(timeout: 20), app.debugDescription)
         sleep(2)
         capture("34-piece-jointe")
-        (app.buttons["Terminé"].exists ? app.buttons["Terminé"] : app.buttons["OK"].exists ? app.buttons["OK"] : app.navigationBars.buttons.firstMatch).tap()
-        app.buttons["Fermer"].firstMatch.tap()
+        // La barre de l'aperçu change selon iOS : relancer est plus sûr que la fermer.
+        app.terminate()
+        app.launch()
+        voir("Évaluations à venir", 20)
 
         onglet("Plus")
         tuile("Mes notes")
