@@ -8,7 +8,7 @@ import { evaluations } from '../web/js/lib/priorite.js';
 import { decompte, pauseProche, reprise } from '../web/js/lib/vacances.js';
 import { joursDeRevision, manquees, repartir, seancesConseillees } from '../web/js/lib/revisions.js';
 import { matinees } from '../web/js/lib/journee.js';
-import { epreuves, mention, resultat } from '../web/js/lib/bac.js';
+import { epreuves, mention, notesDePremiere, resultat } from '../web/js/lib/bac.js';
 import { lienFichier } from '../web/js/lib/dom.js';
 import { statutAmi } from '../web/js/lib/amis.js';
 import { styleMatiere } from '../web/js/lib/matiere.js';
@@ -130,6 +130,14 @@ test('fusionner garde les vraies répétitions', () => {
   const b = note('Anglais', 15, { date: '2026-12-01' });
   assert.deepEqual(fusionner([[a, a], [b], [b, a, a]]).map(n => n.matiere), ['Anglais', 'Maths', 'Maths']);
   assert.deepEqual(fusionner([]), []);
+});
+
+test('bac : notes déjà acquises en première', () => {
+  assert.deepEqual(notesDePremiere.map(e => [e.id, e.coef]), [['francais-ecrit', 5], ['francais-oral', 5], ['maths', 2], ['abandonnee', 8]]);
+  const notes = { 'francais-ecrit': 12, 'francais-oral': 14, maths: 10, abandonnee: 15 };
+  const r = resultat({ voie: 'generale', classe: 'terminale', options: 0, notes, matieres: {} }, {});
+  assert.equal(r.remplis, 20);
+  assert.equal(r.moyenne, (12 * 5 + 14 * 5 + 10 * 2 + 15 * 8) / 20);
 });
 
 test('bac : coefficients et estimation', () => {

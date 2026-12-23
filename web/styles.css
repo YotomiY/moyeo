@@ -2853,3 +2853,109 @@ input[type="radio"] {
     break-inside: avoid;
   }
 }
+
+/* Guides de prise en main */
+.guide-image {
+  display: grid;
+  align-content: center;
+  min-height: 236px;
+  padding: 16px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.guide-image .code-geant {
+  margin: 0;
+  text-align: center;
+}
+.guide-texte {
+  margin: 0;
+  line-height: 1.5;
+}
+.guide-points {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin: 0;
+}
+.guide-points i {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--muted);
+  opacity: 0.35;
+  transition: width 0.25s;
+}
+.guide-points .on {
+  width: 22px;
+  background: var(--accent);
+  opacity: 1;
+}
+.guide-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 10px;
+}
+.guide-colonnes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.guide-colonnes > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.guide-bloc {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  min-height: 60px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--k) 20%, transparent);
+}
+.guide-saisie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+  border: 2px solid var(--accent);
+  border-radius: 18px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+.guide-saisie .chip {
+  letter-spacing: 0;
+}
+.guide-essai {
+  display: grid;
+  gap: 14px;
+}
+.guide-essai p {
+  margin: 0;
+}
+.guide-curseur {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent) 75%, color-mix(in srgb, var(--muted) 30%, transparent) 75%);
+}
+.guide-curseur i {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin-left: calc(75% - 11px);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+  transform: translateY(-8px);
+}
+.guide-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+}
+.guide-note small {
+  display: block;
+}

@@ -1,4 +1,5 @@
 import { esc, dateCourte } from '../lib/format.js';
+import { aide } from '../composants.js';
 
 const DUREES = [1, 7, 30, 60];
 
@@ -41,6 +42,7 @@ export function rendre(s) {
       <div class="partage-tete">
         <h2>Emplois du temps partagés</h2>
         <p>Un seul code à 6 chiffres suffit : tu donnes le tien, ton ami le saisit, et vous vous ajoutez tous les deux. Aucun second code à échanger.</p>
+        ${aide('amis')}
       </div>
 
       <div class="card pcard pcard-code">

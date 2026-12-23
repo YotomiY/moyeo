@@ -1,4 +1,4 @@
-const CACHE = 'moyeo-v21';
+const CACHE = 'moyeo-v22';
 const COQUILLE = [
   '/',
   '/styles.css',
@@ -9,6 +9,7 @@ const COQUILLE = [
   '/js/carnet.js',
   '/js/composants.js',
   '/js/demo.js',
+  '/js/guide.js',
   '/js/lib/amis.js',
   '/js/lib/appareil.js',
   '/js/lib/bac.js',

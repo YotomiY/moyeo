@@ -11,6 +11,7 @@ struct ReglagesView: View {
     @AppStorage("rappel-soir") private var rappel = true
     @AppStorage("rappel-heure") private var rappelHeure = 18
     @AppStorage("cantine") private var cantine = false
+    @AppStorage(GuidesVus.cle) private var guides = GuidesVus()
     @State private var confirmation = false
     @State private var connexion = false
 
@@ -19,6 +20,7 @@ struct ReglagesView: View {
             Section("Apparence") {
                 Picker("Thème", selection: $theme) { ForEach(Theme.allCases) { Text($0.titre).tag($0) } }
                 Toggle("Afficher la cantine", isOn: $cantine)
+                Button("Revoir le guide") { guides = GuidesVus() }
             }
             Section {
                 switch autorisation {

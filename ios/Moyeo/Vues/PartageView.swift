@@ -53,6 +53,7 @@ struct PartageView: View {
         }
         .fondMoyeo()
         .navigationTitle("Amis")
+        .avecGuide(.amis)
         .task { await magasin.chargerPartage() }
         .refreshable { await magasin.chargerPartage() }
         .sheet(isPresented: $navigation.maCarte) { MaCarteView() }

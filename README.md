@@ -13,6 +13,8 @@ servir plusieurs élèves, chacun avec ses propres données.
 - **Révisions** : séances réparties avant chaque contrôle, avec rappel.
 - **Objectifs et bac** : note à viser et notes imaginaires, estimation de la
   moyenne et de la mention au bac.
+- **Prise en main** : visite à la première ouverture, notes du bac déjà obtenues,
+  guides des amis et des objectifs (à revoir depuis Réglages).
 - **Emploi du temps** : vue jour et vue semaine, navigation par date, export ICS,
   jours de vacances et compte à rebours.
 - **Réveil** : heure de lever et de départ selon le premier cours et le trajet.

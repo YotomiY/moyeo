@@ -46,6 +46,7 @@ export function rendre(s) {
     </div><div class="col">
       <section style="--o:2"><h2>Application</h2><div class="list">
         ${installee() ? '' : bouton('installer', 'Plus', "Installer l'application", 'Dans sa propre fenêtre')}
+        ${bouton('guide-revoir', 'Informations', 'Revoir le guide', 'La visite, les amis et les objectifs')}
         ${bouton('admin', 'Admin', 'Administration', 'Comptes et activité du serveur')}
       </div></section>
       <section style="--o:3"><h2>Compte</h2><div class="list">

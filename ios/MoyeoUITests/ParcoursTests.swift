@@ -8,7 +8,7 @@ final class ParcoursTests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-guides-vus", "amis.bac.decouverte.objectifs"]
         app.launch()
     }
 
@@ -362,6 +362,60 @@ final class ParcoursTests: XCTestCase {
         capture("09-roulette")
         app.buttons["Fermer"].tap()
         XCTAssertTrue(note.waitForNonExistence(timeout: 5))
+    }
+
+    /// Première ouverture : visite, notes du bac, puis les guides des amis et des objectifs.
+    func testPriseEnMain() {
+        app.terminate()
+        app.launchArguments.removeLast(2)
+        app.launch()
+        let demo = app.buttons["Essayer la démo"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 20))
+        demo.tap()
+        parcourir(["Ta journée en un coup d'œil", "Découvre tes notes", "Ton planning, et celui de tes amis", "Et pour aller plus loin"], "70-visite")
+
+        XCTAssertTrue(app.navigationBars["Tes notes du bac"].waitForExistence(timeout: 5))
+        capture("71-bac-classe")
+        app.buttons["Terminale"].tap()
+        remplir(app.textFields["Français, écrit"], "12")
+        remplir(app.textFields["Français, oral"], "25")
+        app.buttons["OK"].tap()
+        app.buttons["Enregistrer"].tap()
+        XCTAssertTrue(contient("indique une note entre 0 et 20").waitForExistence(timeout: 5))
+        let oral = app.textFields["Français, oral"]
+        // Au bout du champ : le curseur se place après le « 25 ».
+        oral.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        oral.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "14")
+        remplir(app.textFields["Spécialité arrêtée en 1re"], "15")
+        app.buttons["OK"].tap()
+        capture("72-bac-notes")
+        app.buttons["Enregistrer"].tap()
+        voir("Évaluations à venir")
+
+        onglet("Objectifs")
+        parcourir(["Choisis ton objectif", "Vois la note qu'il te faut", "Essaie une note"], "73-objectifs")
+        voir("Il te faut")
+        capture("74-objectifs-apres")
+
+        onglet("Plus")
+        tuile("Bac")
+        XCTAssertTrue(contient("ta note").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Ajouter mes notes de première"].exists)
+        capture("75-bac-rempli")
+
+        amis()
+        parcourir(["Échangez vos cartes", "Ou donne ton code", "Comparez vos horaires"], "76-amis")
+        XCTAssertTrue(app.buttons["Comment ça marche ?"].waitForExistence(timeout: 5))
+        capture("77-amis-apres")
+    }
+
+    private func parcourir(_ titres: [String], _ nom: String) {
+        for (i, titre) in titres.enumerated() {
+            voir(titre)
+            sleep(1)
+            capture("\(nom)-\(i + 1)")
+            app.buttons[i + 1 < titres.count ? "Suivant" : "C'est compris"].tap()
+        }
     }
 
     /// Une note imaginaire change la moyenne et la note à viser.

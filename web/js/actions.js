@@ -6,6 +6,7 @@ import { ecrireReglage } from './lib/appareil.js';
 import { cleExamen, joursDeRevision, repartir, seancesConseillees } from './lib/revisions.js';
 import { iconeMatiere } from './lib/matiere.js';
 import { modifierCarnet } from './carnet.js';
+import { clicsGuide } from './guide.js';
 import { toast, ouvrirDetail, fermerDetail } from './ui.js';
 import * as planning from './views/planning.js';
 import * as orientation from './views/orientation.js';
@@ -86,7 +87,10 @@ export function installerActions(deps) {
 
   /* ---------- clics ---------- */
 
+  const { envoyer: envoyerBac, ...guides } = clicsGuide(rendre);
+
   const CLICS = {
+    ...guides,
     aller: d => aller(d.vue),
     matiere: d => {
       fermerDetail();
@@ -420,6 +424,7 @@ export function installerActions(deps) {
   /* ---------- envois ---------- */
 
   const ENVOIS = {
+    'form-bac-premiere': envoyerBac,
     'form-tache': form => {
       const champs = new FormData(form);
       const id = form.dataset.id || Array.from(crypto.getRandomValues(new Uint8Array(12)), o => o.toString(16).padStart(2, '0')).join('');

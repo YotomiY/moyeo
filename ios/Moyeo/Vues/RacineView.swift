@@ -5,6 +5,28 @@ struct RacineView: View {
     @Environment(Magasin.self) private var magasin
     @Environment(Navigation.self) private var navigation
     @State private var reconnexion = false
+    @AppStorage(GuidesVus.cle) private var vus = GuidesVus()
+    /// Visite faite dans la démo : l'étape du bac suit, sans compter pour le vrai compte.
+    @State private var bacDemo = false
+
+    /// Ce qui reste à montrer avant l'application.
+    private var etape: Guide? {
+        guard magasin.phase == .application else { return nil }
+        if !vus.contient(.decouverte) { return .decouverte }
+        if magasin.demo { return bacDemo ? .bac : nil }
+        return !vus.contient(.bac) && magasin.carnet.bac.notes.isEmpty ? .bac : nil
+    }
+
+    private func avancer() {
+        switch etape {
+        case .decouverte:
+            bacDemo = magasin.demo
+            vus.marquer(.decouverte)
+        case .bac:
+            if magasin.demo { bacDemo = false } else { vus.marquer(.bac) }
+        default: break
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -14,16 +36,21 @@ struct RacineView: View {
             case .accueil:
                 BienvenueView().transition(.opacity.combined(with: .scale(scale: 1.04)))
             case .application:
-                Onglets().transition(.opacity.combined(with: .scale(scale: 0.96)))
+                if let etape {
+                    PriseEnMain(etape: etape, suite: avancer).transition(.opacity)
+                } else {
+                    Onglets().transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
             }
         }
         .fontDesign(.rounded)
         .animation(.spring(duration: 0.55, bounce: 0.15), value: magasin.phase)
+        .animation(.spring(duration: 0.55, bounce: 0.15), value: etape)
         .task { await magasin.demarrer() }
-        .overlay(alignment: .bottom) { Messages(reconnexion: $reconnexion) }
+        .overlay(alignment: .bottom) { if etape == nil { Messages(reconnexion: $reconnexion) } }
         .sheet(isPresented: $reconnexion) { NavigationStack { ConnexionView() } }
         .onOpenURL { magasin.recevoir($0) }
-        .modifier(CarteRecue(active: !navigation.maCarte))
+        .modifier(CarteRecue(active: !navigation.maCarte && etape == nil))
         .onChange(of: magasin.liaison) { _, etat in if etat == .aJour { reconnexion = false } }
     }
 }

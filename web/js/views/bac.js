@@ -1,6 +1,6 @@
-import { esc, f, pluriel } from '../lib/format.js';
+import { esc, f, ico, pluriel } from '../lib/format.js';
 import { moy } from '../lib/grades.js';
-import { mention, resultat } from '../lib/bac.js';
+import { mention, notesDePremiere, resultat } from '../lib/bac.js';
 import { notesAnnee } from '../state.js';
 import { besoinHtml, jauge, ligneReglage, pas, segments } from '../composants.js';
 
@@ -28,6 +28,11 @@ export function rendre(s) {
         ${m == null ? '' : `<span class="chip pill ${m >= 12 ? 'up' : m >= 10 ? 'accent' : 'warn'}">${mention(m)}</span>`}
         ${jauge(r.remplis / Math.max(1, r.total))}
         <p class="aide">${m == null ? 'Clique sur une épreuve pour mettre une note.' : `Estimé sur ${r.remplis} coefficients sur ${r.total}`}</p></section>
+      ${
+        b.classe === 'terminale' && notesDePremiere.every(e => b.notes[e.id] == null)
+          ? `<div class="card bandeau" style="--o:1"><span class="tuile-ico" style="--k:var(--c-brun)">${ico('Bac')}</span><div class="grow"><b>Tes notes de première</b><small>Français, maths et spécialité arrêtée</small></div><button type="button" class="btn petit" data-action="bac-premiere">Ajouter</button></div>`
+          : ''
+      }
       <section style="--o:1"><div class="card groupe">
         ${ligneReglage('Voie', segments({ nom: 'Voie', action: 'bac', donnees: 'data-champ="voie"', choix: [['generale', 'Générale'], ['technologique', 'Techno']], actif: b.voie }))}
         ${ligneReglage('Ma classe', segments({ nom: 'Ma classe', action: 'bac', donnees: 'data-champ="classe"', choix: [['premiere', 'Première'], ['terminale', 'Terminale']], actif: b.classe }))}

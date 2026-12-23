@@ -65,6 +65,11 @@ public func epreuvesBac(_ r: ReglagesBac) -> [EpreuveBac] {
     return liste
 }
 
+/// Ce qu'un élève de terminale a déjà : épreuves anticipées et spécialité arrêtée.
+public let notesDePremiere = epreuvesBac(ReglagesBac()).filter {
+    ["francais-ecrit", "francais-oral", "maths", "abandonnee"].contains($0.id)
+}
+
 public struct LigneBac: Hashable, Identifiable, Sendable {
     public var epreuve: EpreuveBac
     public var valeur: Double?

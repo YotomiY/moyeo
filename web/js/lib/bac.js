@@ -40,6 +40,11 @@ export function epreuves(r) {
   return liste;
 }
 
+/** Ce qu'un élève de terminale a déjà : épreuves anticipées et spécialité arrêtée. */
+export const notesDePremiere = epreuves({ voie: 'generale', options: 0 }).filter(e =>
+  ['francais-ecrit', 'francais-oral', 'maths', 'abandonnee'].includes(e.id),
+);
+
 export function resultat(r, moyennes) {
   const lignes = epreuves(r).map(epreuve => {
     if (r.notes[epreuve.id] != null) return { epreuve, valeur: r.notes[epreuve.id], saisie: true };

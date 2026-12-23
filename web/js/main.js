@@ -17,6 +17,7 @@ import { sauver, restaurer, reveleesInitiales, ecrireRevelees } from './cache.js
 import { signature, estVerrouillee } from './lib/roulette.js';
 import { assembler, lireCarnet, poser, synchroniser } from './carnet.js';
 import { installerDemo, TEXTE_INFORMATION } from './demo.js';
+import { proposerGuide } from './guide.js';
 import { ouvrirRoulette } from './views/roulette.js';
 import { vide } from './composants.js';
 import * as accueil from './views/accueil.js';
@@ -281,6 +282,7 @@ async function aller(vue, options = {}) {
   }
   await chargement;
   if (vue === 'Planning') await changerJour(state.jour, true);
+  if (state.vue === vue && !state.enCours) proposerGuide(vue);
 }
 
 /* ---------- emploi du temps ---------- */

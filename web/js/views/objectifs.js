@@ -3,7 +3,7 @@ import { esc, f } from '../lib/format.js';
 import { besoin, besoinGeneral, moy } from '../lib/grades.js';
 import { iconeMatiere } from '../lib/matiere.js';
 import { objectif, objectifDe } from '../state.js';
-import { besoinHtml, ligneReglage, pas, segments, vide } from '../composants.js';
+import { aide, besoinHtml, ligneReglage, pas, segments, vide } from '../composants.js';
 
 const change = (avant, apres) =>
   Math.abs(apres - avant) < 0.005 ? f(avant) : `${f(avant)} <span aria-label="devient">→</span> <b class="${apres > avant ? 'hausse' : 'baisse'}">${f(apres)}</b>`;
@@ -60,6 +60,7 @@ export function rendre(s) {
           ? `Pour ${f(objectif())}/20 de moyenne générale, en ne comptant que sur une seule matière.`
           : 'Clique sur une matière pour essayer une note ou changer son objectif.'
       }</p>
+      ${aide('objectifs')}
     </section></div></div>`;
 }
 

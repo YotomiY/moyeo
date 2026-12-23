@@ -9,6 +9,9 @@ import { aujourdhui, fait, prochaineReprise, state } from './state.js';
 
 export const vide = (texte, icone) => `<div class="vide">${ico(icone)}<p>${esc(texte)}</p></div>`;
 
+export const aide = guide =>
+  `<p><button type="button" class="btn ghost petit" data-action="guide" data-nom="${guide}">Comment ça marche ?</button></p>`;
+
 export const jauge = (part, couleur = 'var(--accent)') =>
   `<div class="jauge" style="--k:${couleur};--part:${Math.max(0, Math.min(1, part))}"><i></i></div>`;
 

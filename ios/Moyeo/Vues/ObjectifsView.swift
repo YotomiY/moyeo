@@ -51,6 +51,7 @@ struct ObjectifsView: View {
         .animation(.spring(duration: 0.4, bounce: 0.15), value: magasin.simulees)
         .fondMoyeo()
         .navigationTitle("Objectifs")
+        .avecGuide(.objectifs)
         .scrollDismissesKeyboard(.interactively)
         .sheet(item: $essai) { EssaiView(essai: $0) }
         .modifier(SaisieObjectif(titre: "Objectif général", saisie: $saisie) { v in

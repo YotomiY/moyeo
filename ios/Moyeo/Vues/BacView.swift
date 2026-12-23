@@ -4,6 +4,7 @@ import SwiftUI
 struct BacView: View {
     @Environment(Magasin.self) private var magasin
     @State private var choisie: EpreuveBac?
+    @State private var ajout = false
 
     private func reglage<T>(_ champ: WritableKeyPath<ReglagesBac, T>) -> Binding<T> {
         Binding(get: { magasin.carnet.bac[keyPath: champ] }, set: { v in magasin.modifierCarnet { $0.bac[keyPath: champ] = v } })
@@ -13,6 +14,11 @@ struct BacView: View {
         let r = resultatBac(magasin.carnet.bac, moyennes: magasin.moyennesAnnee)
         List {
             Section { resume(r) }
+            if magasin.carnet.bac.classe == .terminale, notesDePremiere.allSatisfy({ magasin.carnet.bac.notes[$0.id] == nil }) {
+                Section {
+                    Button("Ajouter mes notes de première", systemImage: "plus.circle.fill") { ajout = true }
+                } footer: { Text("Français, maths et spécialité arrêtée.") }
+            }
             Section {
                 Picker("Voie", selection: reglage(\.voie)) {
                     Text("Générale").tag(VoieBac.generale)
@@ -45,6 +51,13 @@ struct BacView: View {
         .fondMoyeo()
         .navigationTitle("Bac")
         .task { await magasin.chargerToutesNotes() }
+        .sheet(isPresented: $ajout) {
+            NavigationStack {
+                NotesDePremiereView(classe: .terminale) { ajout = false }
+                    .navigationTitle("Notes de première")
+                    .toolbar { Button("Fermer") { ajout = false } }
+            }
+        }
         .sheet(item: $choisie) { NoteBacView(epreuve: $0) }
     }
 

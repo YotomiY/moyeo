@@ -124,6 +124,16 @@ final class OrganisationTests: XCTestCase {
         XCTAssertEqual(x, 14, accuracy: 1e-9)
     }
 
+    func testNotesDePremiere() {
+        XCTAssertEqual(notesDePremiere.map(\.id), ["francais-ecrit", "francais-oral", "maths", "abandonnee"])
+        XCTAssertEqual(notesDePremiere.map(\.coef), [5, 5, 2, 8])
+        var r = ReglagesBac()
+        r.notes = ["francais-ecrit": 12, "francais-oral": 14, "maths": 10, "abandonnee": 15]
+        let b = resultatBac(r, moyennes: [:])
+        XCTAssertEqual(b.remplis, 20)
+        XCTAssertEqual(b.moyenne!, 13.5, accuracy: 1e-9)
+    }
+
     func testBac() {
         var r = ReglagesBac()
         for voie in VoieBac.allCases {
