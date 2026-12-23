@@ -42,7 +42,7 @@ struct NotesView: View {
         .background { Fond() }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Mes notes")
-        .searchable(text: $recherche, prompt: "Rechercher une matière")
+        .searchable(text: $recherche, placement: .navigationBarDrawer(displayMode: .always), prompt: "Rechercher une matière")
         .task { await charger() }
         .refreshable { await charger(force: true) }
         .sheet(item: $fiche) { FicheView(fiche: $0) }
@@ -73,17 +73,13 @@ struct LigneNote: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(note.matiere).font(.subheadline.bold())
-                        if cachee {
-                            Pastille(texte: "Nouvelle", genre: .accent)
-                        } else {
-                            Text(Jour.court(note.date)).font(.caption).foregroundStyle(.secondary)
-                        }
+                        if cachee { Pastille(texte: "Nouvelle", genre: .accent) }
                         if note.bonus { Pastille(texte: "bonus") }
                     }
                     Text(
                         cachee
                             ? "Touche pour lancer la roulette et découvrir ta note."
-                            : note.commentaire.isEmpty ? "Note publiée sur PRONOTE." : note.commentaire
+                            : [majuscule(Jour.court(note.date)), note.commentaire].filter { !$0.isEmpty }.joined(separator: " · ")
                     )
                     .font(.caption).foregroundStyle(.secondary)
                 }

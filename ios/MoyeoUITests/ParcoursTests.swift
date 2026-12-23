@@ -207,7 +207,8 @@ final class ParcoursTests: XCTestCase {
     func testRoulette() {
         ouvrirDemo()
         let note = app.buttons.matching(NSPredicate(format: "label CONTAINS 'lancer la roulette'")).firstMatch
-        for _ in 0..<6 where !note.isHittable { app.swipeUp() }
+        // Au-dessus de la barre flottante, sinon c'est elle que l'on touche.
+        for _ in 0..<12 where !note.isHittable || note.frame.maxY > app.frame.height - 130 { app.swipeUp(velocity: .slow) }
         note.tap()
         let lancer = app.buttons["Lancer la roulette"]
         XCTAssertTrue(lancer.waitForExistence(timeout: 5))
