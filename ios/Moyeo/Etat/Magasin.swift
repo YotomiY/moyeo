@@ -608,7 +608,7 @@ final class Magasin {
         }
         return await tenter("Ajout impossible", serveur: true) {
             let ami = try await api.ajouterAmi(code: code, notes: notes)
-            amisCours = []
+            emploisServeur = []
             chargeLe["classement"] = nil
             toast = "\(ami.libelle) ajouté"
             amis = try await api.amis()
@@ -629,7 +629,7 @@ final class Magasin {
         await tenter("Retrait impossible", serveur: true) {
             try await api.supprimerAmi(ami.id)
             amis.removeAll { $0.id == ami.id }
-            amisCours.removeAll { $0.id == ami.id }
+            emploisServeur.removeAll { $0.id == ami.id }
             chargeLe["classement"] = nil
             toast = "Ami retiré"
         }
