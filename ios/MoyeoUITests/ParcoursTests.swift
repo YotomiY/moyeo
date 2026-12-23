@@ -152,12 +152,13 @@ final class ParcoursTests: XCTestCase {
         let donnees = try (Data(json.utf8) as NSData).compressed(using: .zlib) as Data
         let code = donnees.base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        app.open(URL(string: "moyeo://ami?c=" + code)!)
+        // Par le système, comme l'appareil photo : `app.open` relancerait l'application.
+        XCUIDevice.shared.system.open(URL(string: "moyeo://ami?c=" + code)!)
         // iOS demande parfois s'il faut ouvrir l'application.
         let systeme = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if systeme.waitForExistence(timeout: 5) { systeme.buttons.element(boundBy: systeme.buttons.count - 1).tap() }
         let alerte = app.alerts["Ajouter Zoé ?"]
-        XCTAssertTrue(alerte.waitForExistence(timeout: 10))
+        XCTAssertTrue(alerte.waitForExistence(timeout: 10), app.debugDescription)
         capture("24-carte-recue")
         alerte.buttons["Ajouter"].tap()
         app.buttons["Fermer"].tap()
@@ -273,7 +274,8 @@ final class ParcoursTests: XCTestCase {
         onglet("Plus")
         app.buttons["Réglages"].firstMatch.tap()
         let quitter = app.buttons["Se déconnecter"]
-        for _ in 0..<4 where !quitter.isHittable { app.swipeUp() }
+        // Au-dessus de la barre flottante, sinon c'est elle que l'on touche.
+        for _ in 0..<4 where !quitter.isHittable || quitter.frame.maxY > app.frame.height - 130 { app.swipeUp() }
         quitter.tap()
         XCTAssertTrue(app.buttons["Essayer la démo"].waitForExistence(timeout: 10))
     }
