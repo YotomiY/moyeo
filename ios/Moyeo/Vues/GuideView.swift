@@ -390,15 +390,25 @@ struct NotesDePremiereView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
+                if let suivant {
+                    Button("Suivant") { champ = suivant }
+                }
                 Spacer()
                 Button("OK") { champ = nil }
             }
         }
+        .onChange(of: saisies) { erreur = nil }
         .onAppear {
             let bac = magasin.carnet.bac
             voie = bac.voie
             for e in notesDePremiere { saisies[e.id] = saisies[e.id] ?? bac.notes[e.id].map { nombre($0) } }
         }
+    }
+
+    /// Case d'après : la liste défile pour qu'elle reste au-dessus du clavier.
+    private var suivant: String? {
+        guard let i = notesDePremiere.firstIndex(where: { $0.id == champ }), i + 1 < notesDePremiere.count else { return nil }
+        return notesDePremiere[i + 1].id
     }
 
     private func enregistrer() {

@@ -83,7 +83,8 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(bouton.waitForExistence(timeout: 20))
         capture("01-bienvenue")
         bouton.tap()
-        voir("Évaluations à venir")
+        // Le premier lancement d'un simulateur tout neuf peut être lent.
+        voir("Évaluations à venir", 30)
     }
 
     func testOnglets() {
@@ -386,7 +387,15 @@ final class ParcoursTests: XCTestCase {
         // Au bout du champ : le curseur se place après le « 25 ».
         oral.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
         oral.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "14")
-        remplir(app.textFields["Spécialité arrêtée en 1re"], "15")
+        // Le clavier peut cacher la dernière case : « Suivant » y mène et la fait remonter.
+        XCTAssertTrue(contient("indique une note entre 0 et 20").waitForNonExistence(timeout: 5))
+        app.buttons["Suivant"].tap()
+        app.buttons["Suivant"].tap()
+        let spe = app.textFields["Spécialité arrêtée en 1re"]
+        expectation(for: NSPredicate(format: "hasKeyboardFocus == true"), evaluatedWith: spe)
+        waitForExpectations(timeout: 10)
+        spe.typeText("15")
+        XCTAssertEqual(spe.value as? String, "15")
         app.buttons["OK"].tap()
         capture("72-bac-notes")
         app.buttons["Enregistrer"].tap()
