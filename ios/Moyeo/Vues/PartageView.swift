@@ -15,12 +15,6 @@ struct PartageView: View {
     private var actifs: [Partage] { magasin.partages.filter { !$0.revoque } }
 
     var body: some View {
-        NavigationStack {
-            contenu
-        }
-    }
-
-    private var contenu: some View {
         @Bindable var navigation = navigation
         return List {
             Section {

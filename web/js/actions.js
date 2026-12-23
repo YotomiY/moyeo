@@ -1,13 +1,13 @@
 import { api } from './api.js';
 import { state, aujourdhui, objectif, objectifDe } from './state.js';
-import { ajouterJours, esc, hhmm, lireNombre, lundi, minutes, pluriel } from './lib/format.js';
-import { cle } from './lib/grades.js';
+import { ajouterJours, esc, f, hhmm, lireNombre, lundi, minutes, pluriel } from './lib/format.js';
+import { besoin, cle } from './lib/grades.js';
+import { ecrireReglage } from './lib/appareil.js';
 import { cleExamen, joursDeRevision, repartir, seancesConseillees } from './lib/revisions.js';
 import { iconeMatiere } from './lib/matiere.js';
 import { modifierCarnet } from './carnet.js';
 import { toast, ouvrirDetail, fermerDetail } from './ui.js';
 import * as planning from './views/planning.js';
-import * as simulateur from './views/simulateur.js';
 import * as orientation from './views/orientation.js';
 import * as revisions from './views/revisions.js';
 import * as objectifs from './views/objectifs.js';
@@ -74,6 +74,16 @@ export function installerActions(deps) {
       corps: objectifs.formulaire(matiere ? objectifDe(matiere) : objectif(), matiere),
     });
 
+  /** Note essayée dans la fiche ouverte. */
+  let essai = null;
+  const montrerEssai = () =>
+    ouvrirDetail({
+      titre: essai.matiere,
+      sous: 'Au prochain contrôle',
+      icone: iconeMatiere(essai.matiere),
+      corps: objectifs.fiche(state, essai),
+    });
+
   /* ---------- clics ---------- */
 
   const CLICS = {
@@ -97,15 +107,14 @@ export function installerActions(deps) {
       rendre();
       return changerJour(state.jour, true);
     },
-    'mode-amis': async d => {
-      state.prefs = { ...state.prefs, modeAmis: d.valeur };
-      if (!state.demo) api.prefs({ modeAmis: d.valeur }).catch(() => {});
-      if (d.valeur !== 'seul') await chargerAmis();
-      rendre();
+    ami: d => {
+      const affiches = state.amisAffiches.includes(d.id) ? state.amisAffiches.filter(id => id !== d.id) : [...state.amisAffiches, d.id];
+      state.amisAffiches = affiches;
+      ecrireReglage('amis-affiches', affiches);
+      planning.glisser(rendre);
     },
     'libre-qui': async d => {
       const [debut, fin] = [Number(d.debut), Number(d.fin)];
-      if (!state.demo && !state.amisCours.length) await chargerAmis();
       const gens = planning.quiEstLibre(state, state.jour, debut, fin);
       const plage = x => `${hhmm(x.debut)} – ${hhmm(x.fin)}`;
       const statut = g => {
@@ -123,7 +132,7 @@ export function installerActions(deps) {
           ? `<p>${disponibles} sur ${gens.length} ${disponibles > 1 ? 'sont disponibles' : 'est disponible'}.</p><div class="libre-liste">${gens
               .map(g => `<div class="libre-ligne"><b>${esc(g.nom)}</b><span class="chip${g.libre ? ' accent' : ''}">${statut(g)}</span></div>`)
               .join('')}</div>`
-          : '<p>Aucun ami enregistré. Ajoute un code de partage dans la section Amis.</p>',
+          : '<p>Aucun ami enregistré. Ajoute-en un avec le bouton + du planning.</p>',
       });
     },
 
@@ -177,7 +186,24 @@ export function installerActions(deps) {
       rendre();
     },
     'objectif-general': () => ouvrirObjectif(''),
-    'objectif-matiere': d => ouvrirObjectif(d.matiere),
+    simuler: d => {
+      const { coef } = state.viser;
+      const b = besoin([...state.notes, ...state.sim], d.matiere, objectifDe(d.matiere), { coef });
+      // Le curseur part de la note qui suffit.
+      const depart = b?.etat === 'note' ? Math.ceil(b.note * 2 - 1e-6) / 2 : b?.etat === 'impossible' ? 20 : 10;
+      essai = { matiere: d.matiere, note: depart, coef };
+      montrerEssai();
+    },
+    'essai-coef': d => {
+      essai.coef = borner(essai.coef + Number(d.delta), 0.5, 10);
+      montrerEssai();
+    },
+    'essai-garder': () => {
+      state.sim.push({ matiere: essai.matiere, note: essai.note, sur: 20, coef: essai.coef });
+      fermerDetail();
+      rendre();
+      toast(`${f(essai.note)} en ${essai.matiere} ajouté à la simulation`);
+    },
     'objectif-effacer': d => {
       changer(m => {
         delete m.objectifs[d.matiere];
@@ -247,6 +273,7 @@ export function installerActions(deps) {
         await api.supprimerAmi(d.id);
         state.amis = await api.amis();
         state.amisCours = [];
+        state.amisLundi = '';
         rendre();
         toast('Ami retiré');
       }),
@@ -312,16 +339,8 @@ export function installerActions(deps) {
       state.sim = [];
       rendre();
     },
-    'sim-cible': () => simulateur.cible(state),
-    'sim-add': () => {
-      const matiere = $('sm')?.value;
-      const note = lireNombre($('sn')?.value);
-      const coef = lireNombre($('sc')?.value);
-      if (!matiere || !(coef > 0) || !(note >= 0 && note <= 20)) {
-        $('cible').textContent = 'Indique une note entre 0 et 20 et un coefficient positif.';
-        return;
-      }
-      state.sim.push({ matiere, note, sur: 20, coef });
+    'sim-retirer': d => {
+      state.sim.splice(Number(d.index), 1);
       rendre();
     },
   };
@@ -359,6 +378,11 @@ export function installerActions(deps) {
     },
     'plan-heure': (d, champ) => {
       if (champ.value) brouillon.heure = minutes(champ.value);
+    },
+    option: (d, champ) => {
+      state.options[d.option] = champ.checked;
+      ecrireReglage(d.option, champ.checked);
+      rendre();
     },
     'viser-coef': (d, champ) => {
       const coef = lireNombre(champ.value);
@@ -469,6 +493,7 @@ export function installerActions(deps) {
         const ami = await api.ajouterAmi({ code: $('ami-code').value.trim(), notes: $('ami-notes').checked });
         state.amis = await api.amis();
         state.amisCours = [];
+        state.amisLundi = '';
         rendre();
         toast(`${ami.libelle} ajouté`);
       });
@@ -515,6 +540,13 @@ export function installerActions(deps) {
       state.rechercheNotes = evenement.target.value;
       $('notes-liste').innerHTML = listeHtml(state);
     }
+  });
+
+  $('detail').addEventListener('input', evenement => {
+    if (evenement.target.id !== 'essai-note') return;
+    essai.note = Number(evenement.target.value);
+    $('essai-valeur').textContent = f(essai.note).replace(/,?0+$/, '');
+    $('essai-effet').innerHTML = objectifs.effet(state, essai);
   });
 
   $('nav').addEventListener('click', evenement => {

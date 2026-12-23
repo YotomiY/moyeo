@@ -97,7 +97,7 @@ private struct Onglets: View {
         case .accueil: AccueilView()
         case .planning: PlanningView()
         case .devoirs: DevoirsView()
-        case .amis: PartageView()
+        case .objectifs: NavigationStack { ObjectifsView() }
         case .plus: PlusView()
         }
     }

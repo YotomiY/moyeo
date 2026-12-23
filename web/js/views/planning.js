@@ -1,6 +1,7 @@
 import { esc, dateLongue, heure, hhmm, lundi as lundiDe, minutes, ajouterJours } from '../lib/format.js';
 import { teinte } from '../lib/matiere.js';
-import { coursDuJour, aujourdhui, enVacances } from '../state.js';
+import { nomAmi, statutAmi } from '../lib/amis.js';
+import { coursDuJour, aujourdhui, enVacances, maintenant as heureActuelle } from '../state.js';
 import { segments, vacancesHtml } from '../composants.js';
 
 const PX = 1.25;
@@ -228,7 +229,7 @@ export function quiEstLibre(s, jour, debut, fin) {
     const occupations = blocs.filter(b => b.debut < fin && debut < b.fin);
     const creneaux = creneauxLibres(blocs, debut, fin);
     return {
-      nom: ami.libelle || ami.eleve || 'Ami',
+      nom: nomAmi(ami),
       libre: creneaux.length === 1 && creneaux[0].debut <= debut && creneaux[0].fin >= fin,
       creneaux,
       occupations,
@@ -237,61 +238,84 @@ export function quiEstLibre(s, jour, debut, fin) {
   });
 }
 
-const amisDisposes = (s, jour) =>
-  (s.amisCours || []).map(ami => ({
-    ...ami,
-    blocs: disposer(blocsDe(ami.cours || [], jour)),
-  }));
+const affiches = s => (s.amisCours || []).filter(ami => s.amisAffiches.includes(ami.id));
 
-const modeHtml = mode =>
-  `<div id="plan-modes">${segments({
-    nom: 'Affichage des amis',
-    action: 'mode-amis',
-    choix: [['seul', 'Moi seul'], ['parallele', 'Côte à côte'], ['clic', 'Au clic']],
-    actif: mode,
-  })}</div>`;
+/** Mes amis, au-dessus du planning : un clic affiche ou retire leur emploi du temps. */
+function amisHtml(s, jour) {
+  const ajout = `<button type="button" class="ami ajout" data-action="aller" data-vue="Partage"><span class="ami-rond" aria-hidden="true">+</span><span class="ami-texte"><b>${s.amisCours.length ? 'Gérer' : 'Ajouter un ami'}</b><small>${s.amisCours.length ? 'mes amis' : 'pour comparer vos horaires'}</small></span></button>`;
+  const heure = jour === aujourdhui() ? heureActuelle() : null;
+  return `<div class="amis-bande" id="plan-amis" role="group" aria-label="Amis affichés">${s.amisCours
+    .map(ami => {
+      const { texte, etat } = statutAmi(ami, jour, heure);
+      const choisi = s.amisAffiches.includes(ami.id);
+      return `<button type="button" class="ami${choisi ? ' on' : ''}" data-action="ami" data-id="${esc(ami.id)}" aria-pressed="${choisi}">
+        <span class="ami-rond" style="--k:${teinteAmi(ami)}" aria-hidden="true">${esc(nomAmi(ami).slice(0, 1).toUpperCase())}<i class="${etat}"></i></span>
+        <span class="ami-texte"><b>${esc(nomAmi(ami))}</b><small>${esc(texte)}</small></span></button>`;
+    })
+    .join('')}${ajout}</div>`;
+}
+
+const TEINTES = ['violet', 'sarcelle', 'rose', 'orange', 'indigo', 'vert', 'cyan', 'brun'];
+/** Toujours la même couleur pour un même ami. */
+const teinteAmi = ami => `var(--c-${TEINTES[[...String(ami.id)].reduce((n, x) => n + x.codePointAt(0), 0) % TEINTES.length]})`;
+
+/** Change l'affichage en douceur : les colonnes glissent là où le navigateur le permet. */
+export function glisser(rendre) {
+  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return rendre();
+  document.documentElement.classList.add('glisse');
+  document.startViewTransition(rendre).finished.finally(() => document.documentElement.classList.remove('glisse'));
+}
 
 export function jourHtml(s, jour) {
-  const mode = s.prefs?.modeAmis || 'clic';
   const journee = construireJournee({
     cours: s.cours,
     jour,
     maintenant: jour === aujourdhui() ? new Date().toTimeString().slice(0, 5) : null,
   });
-  const aDesCours = journee.blocs.some(b => b.type === 'cours');
-  if (!aDesCours && mode !== 'parallele' && enVacances(jour)) return vacancesHtml(jour);
+  const amis = affiches(s).map(ami => ({ ...ami, blocs: ami.erreur ? [] : disposer(blocsDe(ami.cours || [], jour)) }));
+  const repos = enVacances(jour);
+  if (repos && !amis.length) return vacancesHtml(jour);
+  // Un ami peut commencer avant ou finir après : l'échelle suit tout le monde.
+  const tous = amis.flatMap(ami => ami.blocs);
+  const debut = Math.min(journee.debut, ...tous.map(b => Math.floor(b.debut / 60) * 60));
+  const fin = Math.max(journee.fin, ...tous.map(b => b.fin));
+  const hauteur = (fin - debut) * PX;
   const heures = [];
-  for (let h = Math.ceil(journee.debut / 60) * 60; h <= journee.fin; h += 60) heures.push(h);
-  const amis = mode === 'parallele' ? amisDisposes(s, jour) : [];
+  for (let h = Math.ceil(debut / 60) * 60; h <= fin; h += 60) heures.push(h);
   const entetes = amis.length
-    ? `<div class="tl-entete" aria-hidden="true"></div><div class="tl-entete" aria-hidden="true"></div>${amis
-        .map(ami => `<p class="amis-nom">${esc(ami.libelle || ami.eleve || 'Ami')}</p>`)
-        .join('')}`
+    ? `<span></span><p class="amis-nom moi">Moi</p>${amis.map((ami, i) => `<p class="amis-nom" style="--vt:nom-${i}">${esc(nomAmi(ami))}</p>`).join('')}`
     : '';
   const corpsAmis = amis
-    .map(ami =>
-      ami.erreur
-        ? `<div class="amis-corps" style="height:${journee.hauteur}px"><p class="msg bad">${esc(ami.erreur)}</p></div>`
-        : `<div class="amis-corps" style="height:${journee.hauteur}px">${ami.blocs
-            .map((bloc, i) => blocHtml(bloc, i, journee.debut))
-            .join('')}</div>`,
+    .map(
+      ami => `<div class="amis-corps" style="height:${hauteur}px;--vt:ami-${s.amisCours.findIndex(x => x.id === ami.id)}">${
+        ami.erreur
+          ? `<p class="msg bad">${esc(ami.erreur)}</p>`
+          : ami.blocs.map((bloc, i) => blocHtml(bloc, i, debut)).join('') || '<p class="semaine-vide">Pas de cours</p>'
+      }</div>`,
     )
     .join('');
-  return `${resumeHtml(journee)}
+  const cliquable = s.amisCours.length > 0;
+  return `${repos ? vacancesHtml(jour) : resumeHtml(journee)}
   <div class="timeline-cadre">
     <div class="timeline${amis.length ? ' avec-amis' : ''}" style="--cols:${1 + amis.length}">
       ${entetes}
       <div class="tl-heures">${heures
-        .map(h => `<span class="tl-heure" style="top:${(h - journee.debut) * PX}px">${hhmm(h)}</span>`)
+        .map(h => `<span class="tl-heure" style="top:${(h - debut) * PX}px">${hhmm(h)}</span>`)
         .join('')}</div>
-      <div class="tl-corps" style="height:${journee.hauteur}px;--pas:${journee.pas}px">
-        ${journee.blocs.map((bloc, i) => blocHtml(bloc, i, journee.debut, mode === 'clic' && bloc.type === 'libre')).join('')}
-        ${journee.maintenant != null ? `<div class="tl-maintenant" style="top:${journee.maintenant}px"><span>maintenant</span></div>` : ''}
+      <div class="tl-corps" style="height:${hauteur}px;--pas:${journee.pas}px">
+        ${journee.blocs.map((bloc, i) => blocHtml(bloc, i, debut, cliquable && bloc.type === 'libre')).join('')}
+        ${journee.maintenant != null ? `<div class="tl-maintenant" style="top:${journee.maintenant + (journee.debut - debut) * PX}px"><span>maintenant</span></div>` : ''}
       </div>
       ${corpsAmis}
     </div>
   </div>`;
 }
+
+/** Horaires de mes amis affichés, sous les miens. */
+const amisDuJour = (s, jour) =>
+  affiches(s)
+    .map(ami => `<p class="semaine-ami"><span class="ami-rond" style="--k:${teinteAmi(ami)}" aria-hidden="true">${esc(nomAmi(ami).slice(0, 1).toUpperCase())}</span><span><b>${esc(nomAmi(ami))}</b><small>${esc(statutAmi(ami, jour).texte)}</small></span></p>`)
+    .join('');
 
 const nomCourt = iso => {
   const [annee, mois, numero] = iso.split('-').map(Number);
@@ -333,6 +357,7 @@ export function semaineHtml(s, jour) {
                   .join('')
               : `<p class="semaine-vide">${enVacances(courant) ? 'Vacances' : '—'}</p>`
           }
+          ${amisDuJour(s, courant)}
         </div>
       </div>`;
     })
@@ -346,9 +371,9 @@ export function rendre(s) {
       <div class="daystrip" id="plan-strip">${stripHtml(s.jour)}</div>
       <div class="plan-reglages">
         ${segments({ nom: 'Période affichée', action: 'vue-planning', choix: [['jour', 'Jour'], ['semaine', 'Semaine']], actif: mode })}
-        ${mode === 'jour' ? modeHtml(s.prefs?.modeAmis || 'clic') : ''}
         ${s.demo ? '' : `<a class="btn ghost petit" href="/api/v1/cours.ics?debut=${aujourdhui()}&fin=${ajouterJours(aujourdhui(), 28)}" download>Exporter vers mon agenda</a>`}
       </div>
+      ${amisHtml(s, s.jour)}
       <div id="plan-jour">${mode === 'semaine' ? semaineHtml(s, s.jour) : jourHtml(s, s.jour)}</div>
     </section>`;
 }
@@ -359,7 +384,7 @@ export function rendreJour(racine, s) {
   const titre = racine.querySelector('#plan-titre');
   const sous = racine.querySelector('#plan-sous');
   const champ = racine.querySelector('#plan-date');
-  const modes = racine.querySelector('#plan-modes');
+  const amis = racine.querySelector('#plan-amis');
   if (strip) strip.innerHTML = stripHtml(s.jour);
   if (contenu)
     contenu.innerHTML =
@@ -367,5 +392,5 @@ export function rendreJour(racine, s) {
   if (titre) titre.textContent = dateLongue(s.jour);
   if (sous) sous.innerHTML = sousTitre(s.jour);
   if (champ) champ.value = s.jour;
-  if (modes) modes.outerHTML = modeHtml(s.prefs?.modeAmis || 'clic');
+  if (amis) amis.outerHTML = amisHtml(s, s.jour);
 }

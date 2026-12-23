@@ -48,6 +48,32 @@ final class ParcoursTests: XCTestCase {
         t.tap()
     }
 
+    /// La page des amis s'ouvre depuis le planning.
+    private func amis() {
+        if app.navigationBars["Amis"].exists { return }
+        onglet("Planning")
+        let gerer = app.buttons["Gérer mes amis"].firstMatch
+        XCTAssertTrue(gerer.waitForExistence(timeout: 5))
+        gerer.tap()
+        XCTAssertTrue(app.navigationBars["Amis"].waitForExistence(timeout: 5))
+    }
+
+    private func ami(_ nom: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", nom + ", ")).firstMatch
+    }
+
+    /// Masquée au départ : on l'active dans Réglages, puis on revient à Plus.
+    private func activerCantine() {
+        tuile("Réglages")
+        let option = app.switches["Afficher la cantine"].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 5))
+        if option.value as? String == "0" {
+            option.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            XCTAssertEqual(option.value as? String, "1")
+        }
+        app.navigationBars["Réglages"].buttons.firstMatch.tap()
+    }
+
     private func contient(_ texte: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", texte)).firstMatch
     }
@@ -68,8 +94,20 @@ final class ParcoursTests: XCTestCase {
         onglet("Planning")
         voir("Planning")
         capture("03-planning")
+        ami("Léa").tap()
+        voir("Moi")
+        sleep(1)
+        capture("60-planning-lea")
+        ami("Tom").tap()
+        sleep(1)
+        capture("61-planning-deux-amis")
         app.buttons["Semaine"].tap()
+        sleep(1)
         capture("04-semaine")
+        app.buttons["Jour"].tap()
+        ami("Tom").tap()
+        ami("Léa").tap()
+        XCTAssertTrue(element("Moi").waitForNonExistence(timeout: 5))
 
         onglet("Devoirs")
         voir("Contrôles repérés")
@@ -79,7 +117,7 @@ final class ParcoursTests: XCTestCase {
         XCTAssertEqual(coche.value as? String, "fait")
         capture("05-devoirs")
 
-        onglet("Amis")
+        amis()
         for _ in 0..<4 where !element("Léa").exists { app.swipeUp() }
         voir("Léa")
         capture("06-amis")
@@ -143,6 +181,9 @@ final class ParcoursTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         onglet("Plus")
+        XCTAssertTrue(app.buttons["Informations"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Cantine"].exists)
+        activerCantine()
         tuile("Cantine")
         voir("Poulet rôti ou Omelette")
         capture("21-cantine")
@@ -158,7 +199,7 @@ final class ParcoursTests: XCTestCase {
     /// Échange de cartes, la sienne étant affichée : c'est le cas quand deux amis se scannent.
     func testCarte() throws {
         ouvrirDemo()
-        onglet("Amis")
+        amis()
         app.buttons["Ma carte"].tap()
         XCTAssertTrue(app.images["QR code de ta carte"].waitForExistence(timeout: 10))
         capture("23-ma-carte")
@@ -290,12 +331,11 @@ final class ParcoursTests: XCTestCase {
 
     func testObjectifsEtBac() {
         ouvrirDemo()
-        onglet("Plus")
-        tuile("Objectifs")
+        onglet("Objectifs")
         // Maths : 11 et 16, objectif 14, donc 15 au prochain contrôle.
         XCTAssertTrue(contient("15,00").waitForExistence(timeout: 5))
         capture("49-objectifs")
-        app.navigationBars["Objectifs"].buttons.firstMatch.tap()
+        onglet("Plus")
         tuile("Bac")
         XCTAssertTrue(contient("Estimé sur").waitForExistence(timeout: 5))
         capture("50-bac")
@@ -324,18 +364,25 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(note.waitForNonExistence(timeout: 5))
     }
 
+    /// Une note imaginaire change la moyenne et la note à viser.
     func testSimulateur() {
         ouvrirDemo()
-        onglet("Plus")
-        tuile("Simulateur")
-        let note = app.textFields["15"]
-        XCTAssertTrue(note.waitForExistence(timeout: 5))
-        note.tap()
-        note.typeText("20")
-        app.buttons["Ajouter"].tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        onglet("Objectifs")
+        let maths = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Maths'")).firstMatch
+        XCTAssertTrue(maths.waitForExistence(timeout: 5))
+        maths.tap()
+        // Le curseur part de 15, la note qui suffit.
+        voir("Objectif de 14,0 atteint")
         capture("10-simulateur")
-        voir("Avant → après")
+        app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertTrue(contient("15,67").waitForExistence(timeout: 5))
+        app.buttons["Garder cette note imaginaire"].tap()
+        XCTAssertTrue(contient("Moyenne simulée").waitForExistence(timeout: 5))
+        // 11, 16 et 20 : il ne faut plus que 9.
+        XCTAssertTrue(contient("9,00").waitForExistence(timeout: 5))
+        capture("62-objectifs-simules")
+        app.buttons["Retirer Maths"].tap()
+        XCTAssertTrue(contient("Moyenne simulée").waitForNonExistence(timeout: 5))
     }
 
     /// Vraie connexion à `serveur-factice.py` : PRONOTE en direct, relance, puis
@@ -381,10 +428,11 @@ final class ParcoursTests: XCTestCase {
         capture("33-notes-pronote")
         app.navigationBars["Mes notes"].buttons.firstMatch.tap()
 
-        onglet("Amis")
+        amis()
         voir("Entre iPhone, sans serveur")
         capture("12-sans-serveur")
         onglet("Plus")
+        activerCantine()
         tuile("Cantine")
         voir("Poulet rôti ou Omelette", 15)
         app.navigationBars["Cantine"].buttons.firstMatch.tap()
@@ -400,7 +448,7 @@ final class ParcoursTests: XCTestCase {
         app.launch()
         voir("Évaluations à venir", 20)
 
-        onglet("Amis")
+        amis()
         let ajouter = app.buttons["Ajouter un serveur Moyeo"]
         for _ in 0..<3 where !ajouter.isHittable { app.swipeUp() }
         ajouter.tap()
@@ -413,7 +461,7 @@ final class ParcoursTests: XCTestCase {
         valider.tap()
         voir("Ton code, par le serveur", 20)
 
-        onglet("Amis")
+        amis()
         let creer = app.buttons["Créer un code"]
         for _ in 0..<3 where !creer.isHittable { app.swipeUp() }
         creer.tap()

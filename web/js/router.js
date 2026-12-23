@@ -1,11 +1,14 @@
 import { aujourdhui } from './state.js';
 import { vue as decrire } from './lib/vues.js';
 
+/** Anciennes adresses. */
+const ALIAS = { Simulateur: 'Objectifs' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function lireUrl() {
   const params = new URLSearchParams(location.search);
-  const vue = params.get('vue');
+  const demandee = params.get('vue');
+  const vue = ALIAS[demandee] || demandee;
   const jour = params.get('jour');
   return {
     vue: decrire(vue) ? vue : 'Accueil',

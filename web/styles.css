@@ -1850,6 +1850,220 @@ input[type="radio"] {
   text-align: center;
 }
 
+/* Amis, au-dessus du planning */
+.amis-bande {
+  display: flex;
+  gap: 10px;
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ami {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  padding: 7px 16px 7px 7px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--surface);
+  box-shadow: var(--ombre);
+  text-align: left;
+  transition: background 0.2s, border-color 0.2s, transform 0.3s var(--ressort);
+}
+
+.ami:hover {
+  border-color: var(--border-fort);
+}
+
+.ami:active {
+  transform: scale(0.96);
+}
+
+.ami.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.ami.ajout {
+  border-style: dashed;
+  background: none;
+  box-shadow: none;
+}
+
+.ami-rond {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--k, var(--accent)) 18%, var(--surface));
+  color: color-mix(in srgb, var(--k, var(--accent)) 75%, var(--texte));
+  font-weight: 700;
+}
+
+.ami-rond i {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--c-gris);
+}
+
+.ami-rond i.libre {
+  background: var(--c-vert);
+}
+
+.ami-rond i.cours {
+  background: var(--c-orange);
+}
+
+.ami-texte b,
+.ami-texte small {
+  display: block;
+  white-space: nowrap;
+}
+
+.ami-texte b {
+  font-size: 0.92rem;
+  line-height: 1.25;
+}
+
+.ami-texte small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.semaine-ami {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.semaine-ami .ami-rond {
+  width: 24px;
+  height: 24px;
+  font-size: 0.74rem;
+}
+
+.semaine-ami b,
+.semaine-ami small {
+  display: block;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.semaine-ami small {
+  color: var(--muted);
+}
+
+/* Ma colonne se resserre pendant que celle de l'ami arrive. */
+.glisse .tl-corps {
+  view-transition-name: mes-cours;
+}
+
+.glisse .amis-corps,
+.glisse .amis-nom[style] {
+  view-transition-name: var(--vt);
+}
+
+::view-transition-group(*) {
+  animation-duration: 0.38s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.retour {
+  margin-bottom: -12px;
+}
+
+/* Objectifs et simulation */
+.bilan {
+  position: relative;
+}
+
+.bilan > .btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+.item small b,
+.essai-ligne b {
+  display: inline;
+  font-size: inherit;
+}
+
+.hausse {
+  color: var(--ok);
+}
+
+.baisse {
+  color: var(--danger);
+}
+
+.essai {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.essai-note {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.essai-note b {
+  min-width: 2.2ch;
+  color: var(--texte);
+  font-size: 3.4rem;
+  font-weight: 780;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+
+.essai input[type="range"] {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--accent-plein);
+  cursor: pointer;
+}
+
+.essai-effet {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 16px;
+  border-radius: var(--r-m);
+  background: var(--surface-2);
+}
+
+.essai-ligne {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
 .amis-nom {
   overflow: hidden;
   font-weight: 600;
@@ -1874,7 +2088,7 @@ input[type="radio"] {
   white-space: normal;
 }
 
-/* ---------- partage, classement, simulateur, orientation, administration ---------- */
+/* ---------- partage, classement, orientation, administration ---------- */
 
 .partage {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2022,25 +2236,6 @@ input[type="radio"] {
 .rang em {
   color: var(--muted);
   font-style: normal;
-}
-
-.compare-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  gap: 12px;
-  padding: 12px 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.compare-row.total,
-.after {
-  font-weight: 700;
-}
-
-.before,
-.arrow {
-  color: var(--muted);
-  font-weight: 450;
 }
 
 .recherche {
@@ -2549,6 +2744,16 @@ input[type="radio"] {
 
   .plan-reglages > .btn {
     margin-left: 0;
+  }
+
+  .timeline.avec-amis {
+    gap: 8px 4px;
+    grid-template-columns: 40px repeat(var(--cols), minmax(0, 1fr));
+    min-width: calc(40px + var(--cols) * 100px);
+  }
+
+  .avec-amis .tl-carte {
+    padding-inline: 9px;
   }
 
   .g-axe {

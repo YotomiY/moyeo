@@ -53,6 +53,8 @@ final class Magasin {
     @ObservationIgnored private var rappels: Task<Void, Never>?
     @ObservationIgnored private var dernierRafraichissement = Date.distantPast
     @ObservationIgnored private var demandeAmis = 0
+    /// Lundi de la première semaine lue dans `emploisServeur`.
+    @ObservationIgnored private var semaineAmis = ""
     @ObservationIgnored private var chargeLe: [String: Date] = [:]
     @ObservationIgnored private var finDevoirs: String?
 
@@ -649,23 +651,28 @@ final class Magasin {
         joursConnus.formUnion(lus)
     }
 
-    func chargerPlanning(_ jour: String) async {
+    func chargerPlanning(_ jour: String, force: Bool = false) async {
         guard connecte else { return }
         do {
             try await assurerCours(jour)
             sauver()
         } catch { signaler(error, "Emploi du temps indisponible") }
-        if prefs.modeAmis != .seul { await chargerEmploisAmis(jour) }
+        await chargerEmploisAmis(jour, force: force)
     }
 
-    func chargerEmploisAmis(_ jour: String) async {
-        guard let api, !demo else { return }
+    /// Lit deux semaines à la fois : changer de jour ne redemande rien.
+    private func chargerEmploisAmis(_ jour: String, force: Bool) async {
+        let lundi = Jour.lundi(jour)
+        guard let api, !demo, force || semaineAmis != lundi || perime("amis") else { return }
         demandeAmis += 1
         let demande = demandeAmis
         do {
-            let liste = try await api.emploisAmis(Jour.ajouter(jour, -3), Jour.ajouter(jour, 10))
+            let liste = try await api.emploisAmis(lundi, Jour.ajouter(lundi, 13))
             // Une réponse plus ancienne ne doit pas remplacer le jour affiché.
-            if demande == demandeAmis { emploisServeur = liste }
+            guard demande == demandeAmis else { return }
+            emploisServeur = liste
+            semaineAmis = lundi
+            chargeLe["amis"] = Date()
         } catch { signaler(error, "Emplois des amis indisponibles", serveur: true) }
     }
 
@@ -709,13 +716,6 @@ final class Magasin {
     func changerObjectif(_ valeur: Double) async {
         prefs.objectif = min(20, max(0.5, valeur))
         await enregistrerPrefs()
-    }
-
-    func changerModeAmis(_ mode: ModeAmis, jour: String) async {
-        prefs.modeAmis = mode
-        async let ecriture: Void = enregistrerPrefs()
-        if mode != .seul { await chargerEmploisAmis(jour) }
-        await ecriture
     }
 
     private func enregistrerPrefs() async {
@@ -782,7 +782,7 @@ final class Magasin {
         }
         return await tenter("Ajout impossible", serveur: true) {
             let ami = try await api.ajouterAmi(code: code, notes: notes)
-            emploisServeur = []
+            semaineAmis = ""
             chargeLe["classement"] = nil
             toast = "\(ami.libelle) ajouté"
             amis = try await api.amis()

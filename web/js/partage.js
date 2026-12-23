@@ -51,7 +51,7 @@ function rendre() {
         </button>
       </div>
       <div class="daystrip">${stripHtml(etat.jour)}</div>
-      <div>${jourHtml({ cours: etat.cours }, etat.jour)}</div>
+      <div>${jourHtml({ cours: etat.cours, amisCours: [], amisAffiches: [] }, etat.jour)}</div>
       ${
         etat.moyennes.length
           ? `<h3>Moyennes partagées</h3>

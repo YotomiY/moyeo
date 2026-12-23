@@ -11,6 +11,9 @@ struct PlanningView: View {
     /// Sens du dernier déplacement : 1 vers le futur, −1 vers le passé.
     @State private var sens = 1
     @State private var glisse = Glisse()
+    @State private var amis = false
+    @AppStorage("amis-affiches") private var affiches = AmisAffiches()
+    @Namespace private var espace
 
     /// Retient le sens avant de changer de jour, pour l'animation.
     private var choix: Binding<String> {
@@ -36,10 +39,11 @@ struct PlanningView: View {
                         Text("Semaine").tag(true)
                     }
                     .pickerStyle(.segmented)
+                    BandeAmis(jour: jour, affiches: $affiches, espace: espace) { amis = true }
                     if semaine {
-                        SemaineView(jour: $jour, fiche: $fiche).transition(.opacity)
+                        SemaineView(jour: $jour, fiche: $fiche, affiches: affiches).transition(.opacity)
                     } else {
-                        JourView(jour: jour, fiche: sansBalayage($fiche), creneau: sansBalayage($creneau))
+                        JourView(jour: jour, affiches: affiches, fiche: sansBalayage($fiche), creneau: sansBalayage($creneau))
                             .id(jour)
                             .transition(.asymmetric(
                                 insertion: .move(edge: sens > 0 ? .trailing : .leading).combined(with: .opacity),
@@ -52,21 +56,19 @@ struct PlanningView: View {
                 .frame(maxWidth: 760)
                 .animation(.spring(duration: 0.4, bounce: 0.15), value: jour)
                 .animation(.spring(duration: 0.4, bounce: 0.15), value: semaine)
+                .animation(.spring(duration: 0.45, bounce: 0.18), value: affiches)
                 .frame(maxWidth: .infinity)
             }
             .background { Fond() }
             .navigationTitle("Planning")
+            .navigationDestination(isPresented: $amis) { PartageView().arriveeZoom("amis", espace) }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if jour != Jour.aujourdhui() {
                         Button("Aujourd'hui") { choix.wrappedValue = Jour.aujourdhui() }
                     }
                     Menu {
-                        Picker("Affichage des amis", selection: modeAmis) {
-                            Text("Moi seul").tag(ModeAmis.seul)
-                            Text("Côte à côte").tag(ModeAmis.parallele)
-                            Text("Au clic").tag(ModeAmis.clic)
-                        }
+                        Button("Mes amis", systemImage: "person.2") { amis = true }
                         Button("Ajouter au calendrier", systemImage: "calendar.badge.plus") {
                             Task { calendrier = await magasin.exporterCalendrier() }
                         }
@@ -81,7 +83,7 @@ struct PlanningView: View {
             }
             .refreshable {
                 await magasin.rafraichir(manuel: true)
-                await magasin.chargerPlanning(jour)
+                await magasin.chargerPlanning(jour, force: true)
             }
             .sheet(item: $fiche) { FicheView(fiche: $0) }
             .sheet(item: $calendrier) { FeuillePartage(url: $0) }
@@ -96,7 +98,7 @@ struct PlanningView: View {
         }
         .onEnded { g in
             let (x, y) = (g.translation.width, g.translation.height)
-            guard magasin.prefs.modeAmis != .parallele, abs(x) > 60, abs(x) > abs(y) * 2 else { return }
+            guard magasin.amisCours(jour).filter({ affiches.contient($0.id) }).count <= colonnesFixes, abs(x) > 60, abs(x) > abs(y) * 2 else { return }
             choix.wrappedValue = Jour.ajouter(jour, x < 0 ? 1 : -1)
         }
     }
@@ -107,13 +109,10 @@ struct PlanningView: View {
             get: { choix.wrappedValue },
             set: { if $0 == nil || Date().timeIntervalSince(glisse.date) > 0.35 { choix.wrappedValue = $0 } })
     }
-
-    private var modeAmis: Binding<ModeAmis> {
-        Binding(
-            get: { magasin.prefs.modeAmis },
-            set: { mode in Task { await magasin.changerModeAmis(mode, jour: jour) } })
-    }
 }
+
+/// Au-delà, les colonnes d'amis défilent de côté.
+private let colonnesFixes = 2
 
 /// Référence : suivre le doigt ne doit pas redessiner le planning.
 private final class Glisse { var date = Date.distantPast }
@@ -184,19 +183,19 @@ private let pointsParMinute: CGFloat = 1.1
 private struct JourView: View {
     @Environment(Magasin.self) private var magasin
     let jour: String
+    let affiches: AmisAffiches
     @Binding var fiche: Fiche?
     @Binding var creneau: Creneau?
 
     var body: some View {
-        let mode = magasin.prefs.modeAmis
         let journee = construireJournee(magasin.cours, jour: jour)
-        let amis = mode == .parallele ? magasin.amisCours(jour) : []
+        let amis = magasin.amisCours(jour).filter { affiches.contient($0.id) }
         let aucun = !magasin.cours.contains { $0.jour == jour }
         if aucun && !magasin.connu(jour) {
             Vide(texte: "L'emploi du temps de ce jour n'est pas encore chargé.", icone: "calendar")
         } else if aucun && amis.isEmpty {
             CarteVacances(jour: jour)
-            if mode != .seul {
+            if !magasin.amisCours(jour).isEmpty {
                 Button("Qui est libre ?") { creneau = Creneau(debut: 8 * 60, fin: 18 * 60) }
                     .font(.subheadline.weight(.semibold)).boutonSecondaire()
             }
@@ -213,36 +212,43 @@ private struct JourView: View {
             let fin = max(journee.fin, autres.map(\.fin).max() ?? journee.fin)
             HStack(alignment: .top, spacing: 8) {
                 heures(debut, fin).padding(.top, amis.isEmpty ? 0 : 24)
-                if amis.isEmpty {
-                    colonne(journee.blocs, debut, fin, moi: true)
-                } else {
+                if amis.count > colonnesFixes {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 8) {
-                            nommee("Moi") { colonne(journee.blocs, debut, fin, moi: true) }
-                            ForEach(amis) { ami in
-                                nommee(ami.nom) {
-                                    if ami.erreur.isEmpty {
-                                        colonne(blocs(ami.cours, jour: jour), debut, fin, moi: false)
-                                    } else {
-                                        Text(ami.erreur).font(.caption).foregroundStyle(.red)
-                                    }
-                                }
-                            }
-                        }
+                        colonnes(journee, amis, debut, fin).frame(width: CGFloat(amis.count + 1) * 124)
+                    }
+                    .contentMargins(.vertical, 0, for: .scrollContent)
+                } else {
+                    colonnes(journee, amis, debut, fin)
+                }
+            }
+        }
+    }
+
+    /// Ma colonne se resserre quand celle d'un ami arrive.
+    private func colonnes(_ journee: JourneePlanning, _ amis: [AmiEmploi], _ debut: Int, _ fin: Int) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            nommee(amis.isEmpty ? nil : "Moi") { colonne(journee.blocs, debut, fin, moi: true) }
+            ForEach(amis) { ami in
+                nommee(ami.nom) {
+                    if ami.erreur.isEmpty {
+                        colonne(blocs(ami.cours, jour: jour), debut, fin, moi: false)
+                    } else {
+                        Text(ami.erreur).font(.caption).foregroundStyle(.red)
                     }
                 }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
     }
 
     private func duree(_ m: Int) -> String { "\(m / 60) h \(String(format: "%02d", m % 60))" }
 
-    private func nommee(_ nom: String, @ViewBuilder _ contenu: () -> some View) -> some View {
+    private func nommee(_ nom: String?, @ViewBuilder _ contenu: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(nom).font(.caption.bold()).lineLimit(1).frame(height: 20)
+            if let nom { Text(nom).font(.caption.bold()).lineLimit(1).frame(height: 20).transition(.opacity) }
             contenu()
         }
-        .frame(width: 150, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func heures(_ debut: Int, _ fin: Int) -> some View {
@@ -287,7 +293,7 @@ private struct JourView: View {
 
     private func action(_ bloc: Bloc, moi: Bool) -> (() -> Void)? {
         if bloc.genre == .libre {
-            guard magasin.prefs.modeAmis == .clic else { return nil }
+            guard !magasin.amisCours(jour).isEmpty else { return nil }
             return { creneau = Creneau(debut: bloc.debut, fin: bloc.fin) }
         }
         guard moi, let cours = bloc.cours else { return nil }
@@ -343,6 +349,7 @@ private struct SemaineView: View {
     @Environment(Magasin.self) private var magasin
     @Binding var jour: String
     @Binding var fiche: Fiche?
+    let affiches: AmisAffiches
 
     var body: some View {
         let lundi = Jour.lundi(jour)
@@ -371,6 +378,16 @@ private struct SemaineView: View {
                             .buttonStyle(Pression())
                         }
                     }
+                    ForEach(magasin.amisCours(courant).filter { affiches.contient($0.id) }) { ami in
+                        HStack(spacing: 8) {
+                            Image(systemName: "person.fill").font(.caption).foregroundStyle(Color.accent)
+                            Text(ami.nom).font(.subheadline.weight(.semibold))
+                            Text(statutAmi(ami, jour: courant).texte).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 16)
+                        .accessibilityElement(children: .combine)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
                 }
             }
         }
@@ -389,7 +406,7 @@ private struct QuiEstLibreView: View {
         NavigationStack {
             List {
                 if gens.isEmpty {
-                    Text("Aucun ami enregistré. Échangez vos cartes dans l'onglet Amis.")
+                    Text("Aucun ami enregistré. Ajoute-en un avec le bouton + du planning.")
                 } else {
                     Section("\(pluriel(disponibles, "personne")) \(disponibles > 1 ? "disponibles" : "disponible") sur \(gens.count)") {
                         ForEach(gens) { g in

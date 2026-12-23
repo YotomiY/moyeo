@@ -1,5 +1,6 @@
 import { isoJour, minutes } from './lib/format.js';
 import { cle } from './lib/grades.js';
+import { lireReglage } from './lib/appareil.js';
 import { decompte, reprise, sansCours } from './lib/vacances.js';
 
 /** Ce que l'élève ajoute lui-même. Mêmes champs que le serveur (models.Carnet). */
@@ -32,7 +33,9 @@ export const state = {
   semaineMenus: '',
   informations: null,
   absences: null,
-  prefs: { objectif: 14, modeAmis: 'clic' },
+  prefs: { objectif: 14 },
+  /** Sections facultatives affichées dans ce navigateur. */
+  options: { cantine: lireReglage('cantine', false) === true },
   faits: {},
   sim: [],
   jour: isoJour(new Date()),
@@ -58,6 +61,10 @@ export const state = {
   adminComptes: null,
   amis: [],
   amisCours: [],
+  /** Lundi de la semaine lue pour `amisCours`. */
+  amisLundi: '',
+  /** Amis affichés à côté de mon emploi du temps. */
+  amisAffiches: [].concat(lireReglage('amis-affiches', [])),
   classement: { matieres: [], ignores: [] },
 };
 

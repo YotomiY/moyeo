@@ -49,6 +49,21 @@ final class PlanningTests: XCTestCase {
         XCTAssertEqual(r[3].statut, "indisponible")
     }
 
+    /// Mêmes cas que tests/organisation.test.mjs.
+    func testStatutAmi() {
+        var ami = AmiEmploi(id: "lea", libelle: "Léa", eleve: "", erreur: "", cours: [
+            cours("SVT", "14:00", "16:00"), cours("Maths", "09:00", "11:00"), cours("X", "16:00", "18:00", annule: true),
+        ])
+        XCTAssertEqual(statutAmi(ami, jour: jour), StatutAmi(texte: "09:00 – 16:00", etat: .prevu))
+        XCTAssertEqual(statutAmi(ami, jour: jour, maintenant: 480).etat, .prevu)
+        XCTAssertEqual(statutAmi(ami, jour: jour, maintenant: 540), StatutAmi(texte: "en cours → 11:00", etat: .cours))
+        XCTAssertEqual(statutAmi(ami, jour: jour, maintenant: 660), StatutAmi(texte: "libre → 14:00", etat: .libre))
+        XCTAssertEqual(statutAmi(ami, jour: jour, maintenant: 960), StatutAmi(texte: "a fini", etat: .libre))
+        XCTAssertEqual(statutAmi(ami, jour: "2026-12-09"), StatutAmi(texte: "pas de cours", etat: .libre))
+        ami.erreur = "code révoqué"
+        XCTAssertEqual(statutAmi(ami, jour: jour), StatutAmi(texte: "indisponible", etat: .inconnu))
+    }
+
     func testProchainCours() {
         let liste = [cours("B", "10:00", "11:00"), cours("A", "08:00", "09:00"), cours("X", "09:00", "10:00", annule: true)]
         XCTAssertEqual(prochainCours(liste, jour: jour, maintenant: 510)?.avancement, 0.5)

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PlusView: View {
     @Namespace private var espace
+    @AppStorage("cantine") private var cantine = false
 
     private let colonnes = [GridItem(.adaptive(minimum: 150), spacing: 14)]
 
@@ -11,14 +12,12 @@ struct PlusView: View {
             Page {
                 LazyVGrid(columns: colonnes, spacing: 14) {
                     tuile("Mes notes", "Toute l'année", "list.star", .indigo, 0) { NotesView() }
-                    tuile("Simulateur", "Et si j'avais 15 ?", "slider.horizontal.3", .blue, 0) { SimulateurView() }
-                    tuile("Objectifs", "Quelle note viser ?", "target", .red, 1) { ObjectifsView() }
                     tuile("Bac", "Note et mention estimées", "rosette", .brown, 1) { BacView() }
                     tuile("Révisions", "Avant chaque contrôle", "brain.head.profile", .mint, 2) { RevisionsView() }
                     tuile("Réveil", "Selon ton premier cours", "alarm.fill", .cyan, 2) { ReveilView() }
                     tuile("Classement", "Entre amis", "trophy.fill", .orange, 1) { ClassementView() }
                     tuile("Absences", "Retards et punitions", "clock.badge.exclamationmark.fill", .pink, 2) { AbsencesView() }
-                    tuile("Cantine", "Menus de la semaine", "fork.knife", .green, 3) { CantineView() }
+                    if cantine { tuile("Cantine", "Menus de la semaine", "fork.knife", .green, 3) { CantineView() } }
                     tuile("Informations", "De ton établissement", "megaphone.fill", .teal, 4) { InformationsView() }
                     tuile("Orientation", "Formations Parcoursup", "graduationcap.fill", .purple, 5) { OrientationView() }
                     tuile("Réglages", "Thème, alertes, compte", "gearshape.fill", .gray, 6) { ReglagesView() }
@@ -47,92 +46,6 @@ struct PlusView: View {
         .buttonStyle(Pression())
         .accessibilityLabel(titre)
         .apparition(rang)
-    }
-}
-
-struct SimulateurView: View {
-    @Environment(Magasin.self) private var magasin
-    @State private var choix = ""
-    @State private var note = ""
-    @State private var coef = "1"
-    @State private var message: String?
-    @FocusState private var saisie: Bool
-
-    var body: some View {
-        @Bindable var magasin = magasin
-        let avant = moyennes(magasin.notes)
-        let apres = moyennes(magasin.notes + magasin.simulees)
-        let matiere = choix.isEmpty ? avant.matieres.first ?? "" : choix
-        List {
-            if avant.matieres.isEmpty {
-                Text("Il faut au moins une note pour simuler ta moyenne.").foregroundStyle(.secondary)
-            } else {
-                Section("Ajouter une note imaginaire") {
-                    Picker("Matière", selection: Binding(get: { matiere }, set: { choix = $0 })) {
-                        ForEach(avant.matieres, id: \.self) { Text($0).tag($0) }
-                    }
-                    LabeledContent("Note /20") {
-                        TextField("15", text: $note).focused($saisie).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                    }
-                    LabeledContent("Coefficient") {
-                        TextField("1", text: $coef).focused($saisie).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                    }
-                    Button("Ajouter") { withAnimation(.spring) { ajouter(matiere) } }
-                    Button("Quelle note viser ?") { viser(matiere) }
-                    if let message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
-                }
-                if !magasin.simulees.isEmpty {
-                    Section("Notes imaginaires") {
-                        ForEach(Array(magasin.simulees.enumerated()), id: \.offset) { _, n in
-                            LabeledContent(n.matiere, value: "\(nombre(n.note))/20 · coef \(nombre(n.coef))")
-                        }
-                        .onDelete { magasin.simulees.remove(atOffsets: $0) }
-                        Button("Tout effacer", role: .destructive) { magasin.simulees = [] }
-                    }
-                }
-                Section("Avant → après") {
-                    comparaison("Générale", avant.generale, apres.generale).fontWeight(.bold)
-                    ForEach(avant.matieres, id: \.self) { comparaison($0, avant.par[$0], apres.par[$0]) }
-                }
-            }
-        }
-        .fondMoyeo()
-        .navigationTitle("Simulateur")
-        .scrollDismissesKeyboard(.interactively)
-    }
-
-    private func comparaison(_ nom: String, _ avant: Double?, _ apres: Double?) -> some View {
-        HStack {
-            Text(nom)
-            Spacer()
-            Text(nombre(avant)).foregroundStyle(.secondary)
-            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
-            Text(nombre(apres)).contentTransition(.numericText()).foregroundStyle(avant == apres ? Color.primary : .accent)
-        }
-        .monospacedDigit()
-    }
-
-    private func ajouter(_ matiere: String) {
-        saisie = false
-        guard let n = lireNombre(note), (0...20).contains(n), let c = lireNombre(coef), c > 0 else {
-            message = "Indique une note entre 0 et 20 et un coefficient positif."
-            return
-        }
-        message = nil
-        magasin.simulees.append(Note(matiere: matiere, note: n, coef: c))
-        note = ""
-    }
-
-    private func viser(_ matiere: String) {
-        saisie = false
-        guard let c = lireNombre(coef), c > 0 else { return message = "Indique un coefficient positif." }
-        let cible = noteCible(
-            magasin.notes + magasin.simulees, matiere: matiere, coef: c, objectif: magasin.prefs.objectif)
-        if let cible, cible <= 20 {
-            message = "Il te faut au moins \(nombre(max(0, cible)))/20 en \(matiere) pour atteindre \(nombre(magasin.prefs.objectif))."
-        } else {
-            message = "Objectif impossible avec une seule note de ce coefficient."
-        }
     }
 }
 

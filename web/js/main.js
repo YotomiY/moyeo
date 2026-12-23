@@ -28,7 +28,6 @@ import * as reveil from './views/reveil.js';
 import { cantine, informations } from './views/etablissement.js';
 import * as plus from './views/plus.js';
 import * as reglages from './views/reglages.js';
-import * as simulateur from './views/simulateur.js';
 import * as devoirs from './views/devoirs.js';
 import * as planning from './views/planning.js';
 import * as partage from './views/partage.js';
@@ -49,7 +48,6 @@ const vues = {
   Informations: informations,
   Plus: plus,
   Reglages: reglages,
-  Simulateur: simulateur,
   Devoirs: devoirs,
   Planning: planning,
   Partage: partage,
@@ -127,7 +125,7 @@ function repereFocus() {
 function rendre() {
   const vue = vues[state.vue];
   const titre = vue.titre?.(state) || decrire(state.vue).nom;
-  rendreNav(state.vue);
+  rendreNav(state.vue, state.options);
   $('titre').textContent = state.vue === 'Accueil' ? capitalise(dateLongue(aujourdhui())) : titre;
   document.title = state.vue === 'Accueil' ? 'Moyeo' : `${titre} · Moyeo`;
   const refocaliser = repereFocus();
@@ -152,11 +150,16 @@ const rendreDiscret = () => {
 
 /* ---------- chargement des sections ---------- */
 
+/** Lit deux semaines d'emplois du temps des amis, si elles ne sont pas déjà là. */
 async function chargerAmis() {
-  if (state.demo) return;
   const debut = lundi(state.jour);
+  if (state.demo || state.amisLundi === debut) return;
   try {
-    state.amisCours = (await api.emploisAmis(debut, ajouterJours(debut, 13))).amis || [];
+    const { amis } = await api.emploisAmis(debut, ajouterJours(debut, 13));
+    // L'élève a pu changer de semaine pendant l'attente.
+    if (lundi(state.jour) !== debut) return;
+    state.amisCours = amis || [];
+    state.amisLundi = debut;
   } catch (erreur) {
     toast(`Emplois des amis indisponibles : ${erreur.message}`);
   }
@@ -309,13 +312,15 @@ async function changerJour(jour, force = false) {
   state.jour = jour;
   try {
     await assurerCours(jour);
-    if (state.modePlanning === 'jour' && (state.prefs.modeAmis || 'clic') !== 'seul') await chargerAmis();
   } catch (erreur) {
     toast(`Emploi du temps indisponible : ${erreur.message}`);
   }
   if (state.vue !== 'Planning' || state.jour !== jour) return;
   ecrireUrl({ vue: state.vue, jour }, true);
   planning.rendreJour($('vue'), state);
+  if (state.demo || state.amisLundi === lundi(jour)) return;
+  await chargerAmis();
+  if (state.vue === 'Planning' && state.jour === jour) planning.rendreJour($('vue'), state);
 }
 
 /* ---------- fiches de détail ---------- */
@@ -441,7 +446,7 @@ function appliquerCache(cache) {
   state.cours = Array.isArray(cache.cours) ? cache.cours : [];
   state.joursConnus = new Set(cache.joursConnus || []);
   state.conges = cache.conges || [];
-  state.prefs = { objectif: 14, modeAmis: 'clic', ...(cache.prefs || {}) };
+  state.prefs = { objectif: 14, ...(cache.prefs || {}) };
   state.faits = cache.faits || {};
   poser(cache.carnet || {});
   state.horsLigne = true;
@@ -473,7 +478,7 @@ async function chargerDonnees() {
   } catch {
     /* hors ligne : on garde les révélations locales */
   }
-  state.prefs = { objectif: 14, modeAmis: 'clic', ...etat.prefs };
+  state.prefs = { objectif: 14, ...etat.prefs };
   state.faits = etat.devoirs_faits;
   state.devoirsPronote = garderDevoirs(listeDevoirs);
   state.abonnes = etat.abonnes ?? 0;
@@ -498,7 +503,7 @@ async function notifier(texte) {
   }
 }
 
-const empreinteDonnees = () => JSON.stringify([state.notes, state.devoirs, state.cours]);
+const empreinteDonnees = () => JSON.stringify([state.notes, state.devoirs, state.cours, state.amisCours]);
 
 async function rafraichir(manuel = false) {
   if (state.demo || $('app').hidden) return;
@@ -515,9 +520,13 @@ async function rafraichir(manuel = false) {
     }
     state.devoirsPronote = garderDevoirs(listeDevoirs);
     semainesLues.clear();
+    state.amisLundi = '';
     chargeLe.clear();
     await assurerAvenir();
-    if (state.vue === 'Planning') await assurerCours(state.jour);
+    if (state.vue === 'Planning') {
+      await assurerCours(state.jour);
+      await chargerAmis();
+    }
     await synchroniser();
     await lireCarnet();
     if (manuel && CHARGEMENTS[state.vue] && !state.matiere) await chargerVue(true);

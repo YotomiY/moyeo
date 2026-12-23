@@ -1,4 +1,4 @@
-import { VUES, vue as decrire } from './lib/vues.js';
+import { visibles, vue as decrire } from './lib/vues.js';
 import { esc, ico } from './lib/format.js';
 
 let minuteurToast;
@@ -18,11 +18,14 @@ export function toast(texte) {
 }
 
 /** Menu : barre latérale sur ordinateur, barre flottante de cinq boutons sur téléphone. */
-export function rendreNav(vue) {
+export function rendreNav(vue, options) {
   const nav = $('nav');
-  if (!nav.querySelector('[data-vue]')) {
+  const sections = visibles(options).filter(v => !v.cachee || v.principal);
+  const cle = sections.map(v => v.id).join();
+  if (nav.dataset.cle !== cle) {
+    nav.dataset.cle = cle;
     let groupe = '';
-    nav.querySelector('.nav-liens').innerHTML = VUES.filter(v => !v.cachee || v.principal)
+    nav.querySelector('.nav-liens').innerHTML = sections
       .map(v => {
         const titre = v.groupe && v.groupe !== groupe ? `<p class="nav-groupe">${esc(v.groupe)}</p>` : '';
         groupe = v.groupe ?? groupe;
@@ -31,9 +34,11 @@ export function rendreNav(vue) {
       })
       .join('');
   }
-  const principale = decrire(vue)?.principal;
+  // « Amis » s'ouvre depuis le planning : c'est lui qui reste allumé.
+  const allumee = decrire(vue)?.parent || vue;
+  const principale = decrire(allumee)?.principal;
   nav.querySelectorAll('[data-vue]').forEach(lien => {
-    const actif = lien.dataset.vue === vue;
+    const actif = lien.dataset.vue === allumee;
     lien.classList.toggle('on', actif);
     // Sur téléphone, les sections secondaires se trouvent dans « Plus ».
     lien.classList.toggle('dedans', lien.dataset.vue === 'Plus' && !principale);

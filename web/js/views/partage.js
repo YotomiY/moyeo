@@ -36,7 +36,8 @@ export function rendre(s) {
   const duree = s.dureePartage ?? 7;
   const amis = s.amis || [];
 
-  return `<section class="partage" style="--i:0">
+  return `<p class="retour"><button type="button" class="btn ghost petit" data-action="aller" data-vue="Planning">‹ Planning</button></p>
+    <section class="partage" style="--i:0">
       <div class="partage-tete">
         <h2>Emplois du temps partagés</h2>
         <p>Un seul code à 6 chiffres suffit : tu donnes le tien, ton ami le saisit, et vous vous ajoutez tous les deux. Aucun second code à échanger.</p>

@@ -37,7 +37,7 @@ export function rendre(s) {
     /* stockage désactivé */
   }
   return `<div class="colonnes egales"><div class="col">
-      <section style="--o:0"><h2>Apparence</h2><div class="card groupe">${ligneReglage('Thème', segments({ nom: 'Thème', action: 'theme', choix: [['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']], actif: theme }))}</div></section>
+      <section style="--o:0"><h2>Apparence</h2><div class="card groupe">${ligneReglage('Thème', segments({ nom: 'Thème', action: 'theme', choix: [['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']], actif: theme }))}${ligneReglage('Cantine', interrupteur({ nom: 'Afficher la cantine', coche: s.options.cantine, action: 'option', donnees: 'data-option="cantine"' }), 'Menus de la semaine dans le menu')}</div></section>
       <section style="--o:1"><h2>Alertes</h2>${alertesHtml(s)}<div class="list">
         ${etat === 'actives' ? bouton('alertes-test', 'Notifications', 'Tester les notifications', 'Activées sur cet appareil') : ''}
         ${ligneReglage('Rappel du soir', interrupteur({ nom: 'Rappel du soir', coche: soir.actif, action: 'rappel' }), 'Devoirs et contrôles du lendemain')}

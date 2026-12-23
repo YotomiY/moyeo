@@ -50,13 +50,13 @@ enum Theme: String, CaseIterable, Identifiable {
 }
 
 enum Onglet: Hashable, CaseIterable {
-    case accueil, planning, devoirs, amis, plus
+    case accueil, planning, devoirs, objectifs, plus
     var titre: String {
         switch self {
         case .accueil: "Accueil"
         case .planning: "Planning"
         case .devoirs: "Devoirs"
-        case .amis: "Amis"
+        case .objectifs: "Objectifs"
         case .plus: "Plus"
         }
     }
@@ -65,7 +65,7 @@ enum Onglet: Hashable, CaseIterable {
         case .accueil: "house"
         case .planning: "calendar"
         case .devoirs: "checkmark.circle"
-        case .amis: "person.2"
+        case .objectifs: "target"
         case .plus: "square.grid.2x2"
         }
     }

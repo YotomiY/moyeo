@@ -170,6 +170,29 @@ public func quiEstLibre(_ amis: [AmiEmploi], jour: String, debut: Int, fin: Int)
     }
 }
 
+public struct StatutAmi: Equatable, Sendable {
+    public enum Etat: Sendable { case libre, cours, prevu, inconnu }
+    public var texte: String
+    public var etat: Etat
+}
+
+/// Où en est un ami dans sa journée. `maintenant` : en minutes si `jour` est aujourd'hui.
+public func statutAmi(_ ami: AmiEmploi, jour: String, maintenant: Int? = nil) -> StatutAmi {
+    guard ami.erreur.isEmpty else { return StatutAmi(texte: "indisponible", etat: .inconnu) }
+    let plages = ami.cours.filter { $0.jour == jour && !$0.annule }
+        .map { (debut: minutes($0.debut), fin: minutes($0.fin)) }.sorted { $0.debut < $1.debut }
+    guard let debut = plages.first?.debut, let fin = plages.map(\.fin).max() else {
+        return StatutAmi(texte: "pas de cours", etat: .libre)
+    }
+    guard let maintenant, maintenant >= debut else { return StatutAmi(texte: "\(hhmm(debut)) – \(hhmm(fin))", etat: .prevu) }
+    if maintenant >= fin { return StatutAmi(texte: "a fini", etat: .libre) }
+    if let sortie = plages.filter({ $0.debut <= maintenant && maintenant < $0.fin }).map(\.fin).max() {
+        return StatutAmi(texte: "en cours → \(hhmm(sortie))", etat: .cours)
+    }
+    let suivant = plages.first { $0.debut > maintenant }?.debut ?? fin
+    return StatutAmi(texte: "libre → \(hhmm(suivant))", etat: .libre)
+}
+
 public struct ProchainCours: Equatable, Sendable {
     public var cours: Cours
     /// Part écoulée si le cours a commencé.

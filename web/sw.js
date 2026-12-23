@@ -1,4 +1,4 @@
-const CACHE = 'moyeo-v20';
+const CACHE = 'moyeo-v21';
 const COQUILLE = [
   '/',
   '/styles.css',
@@ -9,6 +9,8 @@ const COQUILLE = [
   '/js/carnet.js',
   '/js/composants.js',
   '/js/demo.js',
+  '/js/lib/amis.js',
+  '/js/lib/appareil.js',
   '/js/lib/bac.js',
   '/js/lib/dom.js',
   '/js/lib/format.js',
@@ -44,7 +46,6 @@ const COQUILLE = [
   '/js/views/reveil.js',
   '/js/views/revisions.js',
   '/js/views/roulette.js',
-  '/js/views/simulateur.js',
   '/js/views/tache.js',
   '/icons/icon-192.png',
   '/icons/logo.png',

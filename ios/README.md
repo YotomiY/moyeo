@@ -73,10 +73,13 @@ certificat valide. Tailscale doit rester actif sur l'iPhone.
 
 ## Amis sans serveur
 
-*Amis → Ma carte* affiche un QR code qui contient l'emploi du temps des deux
+*Planning → + → Ma carte* affiche un QR code qui contient l'emploi du temps des deux
 semaines à venir : matières et horaires, et les moyennes si l'élève l'active. Rien
 ne passe par Internet. La carte ne se met pas à jour et peut être retransmise. À
 distance, la même carte s'envoie en fichier `.moyeo`.
+
+Les amis se trouvent en haut du planning : toucher un ami glisse son emploi du temps
+à côté du tien, le toucher de nouveau le retire.
 
 ## Vacances et notes de l'année
 
@@ -137,9 +140,9 @@ python ios/serveur-factice.py --host 0.0.0.0
 
 | Sur l'iPhone, sans serveur | Avec le serveur Moyeo |
 | --- | --- |
-| Notes, devoirs, emploi du temps, absences, cantine, informations, en direct de PRONOTE | Emplois du temps et moyennes des amis tenus à jour tout seuls |
+| Notes, devoirs, emploi du temps, absences, informations, cantine (à activer dans Réglages), en direct de PRONOTE | Emplois du temps et moyennes des amis tenus à jour tout seuls |
 | Amis et classement par carte (QR code ou fichier) | Codes de partage à 6 chiffres |
-| Moyennes, simulateur, statistiques, roulette, export CSV | Secours si la connexion directe cesse de fonctionner |
+| Moyennes, objectifs et simulateur, statistiques, roulette, export CSV | Secours si la connexion directe cesse de fonctionner |
 | Recherche Parcoursup (appel direct aux données ouvertes) | Synchronisation avec la version web |
 | Dernières données, consultables hors ligne | Administration |
 

@@ -10,6 +10,7 @@ import { joursDeRevision, manquees, repartir, seancesConseillees } from '../web/
 import { matinees } from '../web/js/lib/journee.js';
 import { epreuves, mention, resultat } from '../web/js/lib/bac.js';
 import { lienFichier } from '../web/js/lib/dom.js';
+import { statutAmi } from '../web/js/lib/amis.js';
 import { styleMatiere } from '../web/js/lib/matiere.js';
 
 const base = '2026-12-07'; // un lundi
@@ -175,4 +176,16 @@ test('le sport n’est pas de la physique', () => {
   assert.equal(styleMatiere('Éducation physique et sportive').icone, styleMatiere('EPS').icone);
   assert.notEqual(styleMatiere('Physique-chimie').couleur, styleMatiere('EPS').couleur);
   assert.equal(styleMatiere('Matière inconnue').couleur, styleMatiere('Matière inconnue').couleur);
+});
+
+test('où en est un ami', () => {
+  const cours = (debut, fin, plus = {}) => ({ matiere: 'Maths', debut: `${base}T${debut}:00`, fin: `${base}T${fin}:00`, annule: false, ...plus });
+  const ami = { id: 'lea', cours: [cours('14:00', '16:00'), cours('09:00', '11:00'), cours('16:00', '18:00', { annule: true })], erreur: '' };
+  assert.deepEqual(statutAmi(ami, base), { texte: '09:00 – 16:00', etat: 'prevu' });
+  assert.equal(statutAmi(ami, base, 480).etat, 'prevu');
+  assert.deepEqual(statutAmi(ami, base, 540), { texte: 'en cours → 11:00', etat: 'cours' });
+  assert.deepEqual(statutAmi(ami, base, 660), { texte: 'libre → 14:00', etat: 'libre' });
+  assert.deepEqual(statutAmi(ami, base, 960), { texte: 'a fini', etat: 'libre' });
+  assert.deepEqual(statutAmi(ami, j(1)), { texte: 'pas de cours', etat: 'libre' });
+  assert.deepEqual(statutAmi({ ...ami, erreur: 'code révoqué' }, base), { texte: 'indisponible', etat: 'inconnu' });
 });

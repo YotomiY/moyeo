@@ -23,7 +23,7 @@ export function rendre(s) {
   const matieres = classement.matieres || [];
   const ignores = classement.ignores || [];
   return `<section style="--i:0">
-      <p class="aide">Moyennes par matière, de toi et des amis qui partagent leurs notes. Rien n'est partagé sans ton accord : coche « Partager mes moyennes » dans la section Amis.</p>
+      <p class="aide">Moyennes par matière, de toi et des amis qui partagent leurs notes. Rien n'est partagé sans ton accord : coche « Partager mes moyennes » dans Planning → Amis.</p>
       ${
         matieres.length
           ? `<div class="rangs">${matieres.map(matiereHtml).join('')}</div>`

@@ -11,15 +11,17 @@ servir plusieurs élèves, chacun avec ses propres données.
 - **Devoirs** : liste jour par jour, contrôles repérés, cases « fait », pièces
   jointes, devoirs et contrôles ajoutés par l'élève.
 - **Révisions** : séances réparties avant chaque contrôle, avec rappel.
-- **Objectifs et bac** : note à viser au prochain contrôle, estimation de la
+- **Objectifs et bac** : note à viser et notes imaginaires, estimation de la
   moyenne et de la mention au bac.
 - **Emploi du temps** : vue jour et vue semaine, navigation par date, export ICS,
   jours de vacances et compte à rebours.
 - **Réveil** : heure de lever et de départ selon le premier cours et le trajet.
-- **Établissement** : menus de la cantine et informations.
+- **Établissement** : informations, et menus de la cantine si on les active dans
+  Réglages.
 - **Absences** : absences, retards et punitions de la période courante.
 - **Partage** : un code à 6 chiffres donne accès à l'emploi du temps (et aux
-  moyennes si l'élève l'autorise). Les amis ajoutés apparaissent dans le planning.
+  moyennes si l'élève l'autorise). Les amis ajoutés apparaissent en haut du
+  planning : un clic affiche leur emploi du temps à côté du sien.
 - **Notifications** : Web Push (VAPID) sur iPhone/Android, veille de fond toutes
   les 15 minutes pour les nouvelles notes et les cours annulés ou déplacés ;
   rappels à heure fixe (révisions, lever, départ, devoirs du lendemain).

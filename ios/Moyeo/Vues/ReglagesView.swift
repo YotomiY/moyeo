@@ -10,6 +10,7 @@ struct ReglagesView: View {
     @State private var actualisation = UIBackgroundRefreshStatus.available
     @AppStorage("rappel-soir") private var rappel = true
     @AppStorage("rappel-heure") private var rappelHeure = 18
+    @AppStorage("cantine") private var cantine = false
     @State private var confirmation = false
     @State private var connexion = false
 
@@ -17,6 +18,7 @@ struct ReglagesView: View {
         List {
             Section("Apparence") {
                 Picker("Thème", selection: $theme) { ForEach(Theme.allCases) { Text($0.titre).tag($0) } }
+                Toggle("Afficher la cantine", isOn: $cantine)
             }
             Section {
                 switch autorisation {

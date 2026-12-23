@@ -43,7 +43,7 @@ export function installerDemo() {
     { matiere: 'SVT', debut: `${jour(2)}T11:30`, fin: `${jour(2)}T12:30`, salle: 'Labo', annule: false, controle: false, prof: '' },
     { matiere: 'Français', debut: `${jour(3)}T09:00`, fin: `${jour(3)}T10:00`, salle: 'D02', annule: false, controle: false, prof: '' },
   ];
-  state.prefs = { objectif: 14, modeAmis: 'clic' };
+  state.prefs = { objectif: 14 };
   state.faits = {};
   poser(carnetVide());
   state.sim = [];
