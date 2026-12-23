@@ -85,6 +85,26 @@ reprise. L'application lit 60 jours de devoirs et, si une pause d'au moins cinq 
 approche, cinq semaines de cours : les contrôles de la rentrée sont visibles avant.
 *Mes notes* réunit toutes les périodes ; une note rangée dans plusieurs n'apparaît qu'une fois.
 
+Le compte à rebours vient du calendrier de l'établissement dans PRONOTE. S'il est
+vide, l'application le déduit de l'emploi du temps.
+
+## S'organiser
+
+- **Tâches** : un devoir ou un contrôle absent de PRONOTE s'ajoute dans *Devoirs → +*.
+- **Révisions** : les séances sont réparties avant un contrôle (J-1, J-3, J-6, J-10…),
+  avec un rappel chacune. Les séances manquées se replanifient.
+- **Réveil** : premier cours maintenu, moins le trajet et la préparation. À partir
+  d'iOS 26, c'est une vraie alarme (AlarmKit). Avant, ce sont des notifications,
+  muettes en mode silencieux. L'heure suit une annulation si l'iPhone a pu relire PRONOTE.
+- **Objectifs** : note à viser au prochain contrôle, par matière ou pour la moyenne générale.
+- **Bac** : estimation avec les coefficients de la session 2027
+  (`MoyeoCore/Sources/MoyeoCore/Bac.swift`, à revoir si la réforme change).
+- **Pièces jointes** : les fichiers déposés dans PRONOTE s'ouvrent dans l'application
+  et restent lisibles hors ligne. Il faut la connexion directe.
+
+Tâches, révisions et objectifs restent sur l'iPhone, même après une déconnexion.
+*Supprimer mes données* les efface.
+
 ## Siri et Raccourcis
 
 « Prochain cours avec Moyeo » et « Devoirs pour demain avec Moyeo » répondent à

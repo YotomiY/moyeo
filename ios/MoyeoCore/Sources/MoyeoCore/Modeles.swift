@@ -55,9 +55,21 @@ public struct Fichier: Codable, Hashable, Sendable {
     public var nom: String
     public var url: String
 
-    /// Comme sur le web, seules les pièces jointes en HTTPS sont ouvertes.
+    /// Fichier déposé dans PRONOTE, à télécharger, et non lien vers un site.
+    public var depose: Bool { url.contains("/FichiersExternes/") }
+
+    /// Adresse à ouvrir dans le navigateur. Un fichier déposé n'est jamais demandé
+    /// en clair ; un lien de professeur sans « https:// » reste utilisable.
     public var lien: URL? {
-        url.lowercased().hasPrefix("https:") ? URL(string: url) : nil
+        let u = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bas = u.lowercased()
+        if bas.hasPrefix("https:") || (bas.hasPrefix("http:") && !depose) { return URL(string: u) }
+        return bas.hasPrefix("www.") ? URL(string: "https://" + u) : nil
+    }
+
+    public init(nom: String, url: String) {
+        self.nom = nom
+        self.url = url
     }
 }
 
@@ -67,6 +79,9 @@ public struct Devoir: Codable, Hashable, Sendable {
     public var date: String
     public var fait: Bool
     public var fichiers: [Fichier]
+    /// Seulement pour une tâche ajoutée sur l'iPhone.
+    public var controle: Bool?
+    public var tache: String?
 
     public init(matiere: String, texte: String, date: String, fait: Bool = false, fichiers: [Fichier] = []) {
         self.matiere = matiere
@@ -77,7 +92,7 @@ public struct Devoir: Codable, Hashable, Sendable {
     }
 
     /// Clé partagée avec le web dans `/etat/devoirs` : ne pas en changer le format.
-    public var cle: String { "\(matiere)\(date)\(texte)" }
+    public var cle: String { tache.map { "tache-" + $0 } ?? "\(matiere)\(date)\(texte)" }
 }
 
 /// Un cours, le sien ou celui d'un ami. `classe` et `absent` n'existent que

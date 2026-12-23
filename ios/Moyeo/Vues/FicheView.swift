@@ -1,4 +1,5 @@
 import MoyeoCore
+import QuickLook
 import SwiftUI
 
 /// Détail affiché dans une feuille.
@@ -13,6 +14,11 @@ struct FicheView: View {
     @Environment(Magasin.self) private var magasin
     @Environment(\.dismiss) private var fermer
     let fiche: Fiche
+    @State private var examen: Examen?
+    @State private var modification: Tache?
+    @State private var apercu: URL?
+    @State private var telechargement: Fichier?
+    @State private var erreur: String?
 
     var body: some View {
         NavigationStack {
@@ -32,6 +38,9 @@ struct FicheView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Fermer") { fermer() } }
         }
+        .sheet(item: $examen) { PlanifierView(examen: $0) }
+        .sheet(item: $modification, onDismiss: { fermer() }) { TacheView(tache: $0) }
+        .quickLookPreview($apercu)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -60,12 +69,13 @@ struct FicheView: View {
                         get: { magasin.fait(d) },
                         set: { valeur in Task { await magasin.cocher(d, valeur) } }))
             }
-            let fichiers = d.fichiers.filter { $0.lien != nil }
+            if estControle(d) { revisions(Examen(matiere: d.matiere, texte: d.texte, date: d.date)) }
+            if let t = magasin.tache(d) { Button("Modifier ou supprimer", systemImage: "pencil") { modification = t } }
+            let fichiers = d.fichiers.filter { $0.lien != nil || ($0.depose && magasin.pronote != nil) }
             if !fichiers.isEmpty {
-                Section("Fichiers") {
-                    ForEach(fichiers, id: \.self) { f in
-                        if let lien = f.lien { Link(destination: lien) { Label(f.nom, systemImage: "paperclip") } }
-                    }
+                Section("Pièces jointes") {
+                    ForEach(fichiers.indices, id: \.self) { i in piece(fichiers[i], d) }
+                    if let erreur { Text(erreur).font(.caption).foregroundStyle(.red) }
                 }
             }
         case .cours(let c):
@@ -75,6 +85,9 @@ struct FicheView: View {
             if !c.prof.isEmpty { LabeledContent("Professeur", value: c.prof) }
             LabeledContent("Contrôle", value: c.controle ? "Oui" : "Non")
             LabeledContent("Statut", value: c.annule ? "Annulé" : "Confirmé")
+            if c.controle, !c.annule {
+                revisions(Examen(matiere: c.matiere, texte: "Contrôle en cours", date: c.jour))
+            }
         case .note(let n):
             Section {
                 (Text(nombre(sur20(n))).font(.system(size: 54, weight: .bold, design: .rounded)) + Text(" /20").foregroundStyle(.secondary))
@@ -90,5 +103,37 @@ struct FicheView: View {
             }
             if !n.commentaire.isEmpty { Section("Commentaire") { Text(n.commentaire) } }
         }
+    }
+
+    @ViewBuilder private func revisions(_ e: Examen) -> some View {
+        if e.date > Jour.aujourdhui() {
+            Section {
+                Button(magasin.plan(e.id) == nil ? "Planifier mes révisions" : "Modifier mes révisions", systemImage: "brain.head.profile") {
+                    examen = e
+                }
+            }
+        }
+    }
+
+    /// Un fichier déposé dans PRONOTE s'ouvre ici ; un lien, dans le navigateur.
+    @ViewBuilder private func piece(_ f: Fichier, _ d: Devoir) -> some View {
+        if f.depose, magasin.pronote != nil {
+            Button { Task { await ouvrir(f, d) } } label: {
+                HStack {
+                    Label(f.nom, systemImage: "doc.fill")
+                    Spacer()
+                    if telechargement == f { ProgressView() }
+                }
+            }
+            .disabled(telechargement != nil)
+        } else if let lien = f.lien {
+            Link(destination: lien) { Label(f.nom.isEmpty ? f.url : f.nom, systemImage: f.depose ? "doc.fill" : "link") }
+        }
+    }
+
+    private func ouvrir(_ f: Fichier, _ d: Devoir) async {
+        (telechargement, erreur) = (f, nil)
+        defer { telechargement = nil }
+        do { apercu = try await magasin.ouvrirFichier(f, de: d) } catch is CancellationError {} catch { erreur = erreurLisible(error) }
     }
 }

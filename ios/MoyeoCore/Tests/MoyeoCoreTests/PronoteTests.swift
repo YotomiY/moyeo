@@ -85,6 +85,20 @@ final class PronoteTests: XCTestCase {
             XCTAssertFalse(infos[0].lue)
             let texte = try await c.texteInformation(infos[0])
             XCTAssertEqual(texte, "Les portes ouvrent à 9 h.\nMerci de prévenir.")
+            // Le calendrier et les fichiers des professeurs.
+            let conges = try await c.conges()
+            XCTAssertEqual(conges, [Conge(nom: "Vacances d'essai", debut: Jour.ajouter(base, 30), fin: Jour.ajouter(base, 44))])
+            let devoir = try XCTUnwrap(devoirs.first { !$0.fichiers.isEmpty })
+            XCTAssertEqual(devoir.fichiers.map(\.depose), [true, false, false])
+            let pdf = try await c.telecharger(devoir.fichiers[0], de: devoir)
+            XCTAssertTrue(pdf.starts(with: Data("%PDF".utf8)))
+            // Une autre session : l'ancienne adresse ne vaut plus rien, la nouvelle est retrouvée.
+            let autre = try client("LEA", port: port)
+            let retrouve = try await autre.telecharger(devoir.fichiers[0], de: devoir)
+            XCTAssertEqual(retrouve, pdf)
+            var disparu = devoir
+            disparu.texte = "Effacé depuis"
+            await XCTAssertStatut(404) { _ = try await autre.telecharger(devoir.fichiers[0], de: disparu) }
             let ancienne = try await c.notes(periode: "Trimestre 1 + été")
             XCTAssertEqual(ancienne.notes.count, 2)
         }
@@ -138,6 +152,11 @@ final class PronoteTests: XCTestCase {
         XCTAssertEqual(Set(toutes.map(signature)), Set(listes.joined().map(signature)))
         let devoirs = try await c.devoirs(Jour.ajouter(base, -60), Jour.ajouter(base, 60))
         let cours = try await c.cours(Jour.ajouter(base, -28), Jour.ajouter(base, 28))
+        var lus = 0
+        for d in devoirs {
+            for f in d.fichiers where f.depose { if let octets = try? await c.telecharger(f, de: d), !octets.isEmpty { lus += 1 } }
+        }
+        print("PRONOTE fichiers téléchargés:", lus, "sur", devoirs.flatMap(\.fichiers).filter(\.depose).count, "congés:", try await c.conges().count)
         let vie = try await c.absences()
         var menus = 0
         for s in -4...1 { menus += try await c.menus(Jour.ajouter(base, 7 * s)).count }

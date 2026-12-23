@@ -12,6 +12,10 @@ struct PlusView: View {
                 LazyVGrid(columns: colonnes, spacing: 14) {
                     tuile("Mes notes", "Toute l'année", "list.star", .indigo, 0) { NotesView() }
                     tuile("Simulateur", "Et si j'avais 15 ?", "slider.horizontal.3", .blue, 0) { SimulateurView() }
+                    tuile("Objectifs", "Quelle note viser ?", "target", .red, 1) { ObjectifsView() }
+                    tuile("Bac", "Note et mention estimées", "rosette", .brown, 1) { BacView() }
+                    tuile("Révisions", "Avant chaque contrôle", "brain.head.profile", .mint, 2) { RevisionsView() }
+                    tuile("Réveil", "Selon ton premier cours", "alarm.fill", .cyan, 2) { ReveilView() }
                     tuile("Classement", "Entre amis", "trophy.fill", .orange, 1) { ClassementView() }
                     tuile("Absences", "Retards et punitions", "clock.badge.exclamationmark.fill", .pink, 2) { AbsencesView() }
                     tuile("Cantine", "Menus de la semaine", "fork.knife", .green, 3) { CantineView() }

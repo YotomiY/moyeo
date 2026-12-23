@@ -1,6 +1,7 @@
 import Foundation
 import MoyeoCore
 import Observation
+import UserNotifications
 
 /// État de l'application, équivalent de state.js et main.js côté web.
 @MainActor @Observable
@@ -19,7 +20,14 @@ final class Magasin {
     private(set) var periodes: [PeriodeItem] = []
     private(set) var notes: [Note] = []
     private(set) var revelees: Set<String> = []
-    private(set) var devoirs: [Devoir] = []
+    private var devoirsPronote: [Devoir] = []
+    /// Ceux de PRONOTE et ceux ajoutés par l'élève.
+    var devoirs: [Devoir] {
+        let base = Jour.aujourdhui()
+        return devoirsPronote + carnet.taches.filter { $0.actuelle(base) }.map(\.devoir)
+    }
+    private(set) var carnet = Carnet()
+    private var conges: [Conge] = []
     private(set) var cours: [Cours] = []
     /// Jours dont l'emploi du temps a été lu : vides, ils sont vraiment sans cours.
     private var joursConnus: Set<String> = []
@@ -66,7 +74,12 @@ final class Magasin {
     /// Vrai si l'on sait qu'il n'y a pas cours ce jour-là, et non qu'il reste à charger.
     func enVacances(_ jour: String) -> Bool { connu(jour) && sansCours(cours, jour: jour) }
     func connu(_ jour: String) -> Bool { demo || joursConnus.contains(jour) || cours.contains { $0.jour == jour } }
-    func prochaineReprise(apres jour: String) -> String? { reprise(cours, apres: jour, connu: { connu($0) }) }
+    /// Jours avant les vacances, ou avant la reprise.
+    func compteARebours(_ jour: String) -> Decompte? { decompte(conges: conges, cours: cours, base: jour, connu: { connu($0) }) }
+    func prochaineReprise(apres jour: String) -> String? {
+        if case .reprise(let retour) = compteARebours(jour) { return retour }
+        return reprise(cours, apres: jour, connu: { connu($0) })
+    }
 
     func fait(_ d: Devoir) -> Bool { faits[d.cle] ?? d.fait }
     func verrouillee(_ n: Note) -> Bool { estVerrouillee(n, revelees: revelees) }
@@ -164,6 +177,7 @@ final class Magasin {
 
     private func ouvrir(_ nom: String) async throws {
         eleve = nom
+        ouvrirCarnet()
         do { try await charger() } catch {
             guard (error as? ErreurAPI)?.sessionExpiree != true, restaurerCache() else { throw error }
         }
@@ -181,7 +195,8 @@ final class Magasin {
         periode = d.periode
         notes = d.notes
         revelees = d.revelees
-        devoirs = d.devoirs
+        devoirsPronote = d.devoirs
+        conges = d.conges
         cours = d.cours
         vieScolaire = d.vieScolaire
         amis = d.amis
@@ -198,12 +213,14 @@ final class Magasin {
     func supprimerCompte() async {
         guard let api, !demo else {
             Stockage.oublierRevelees(eleve)
+            if !demo { Stockage.ecrire(nil, eleve: eleve) }
             Stockage.identifiant = ""
             return fermerLocalement()
         }
         await tenter("Suppression impossible", serveur: true) {
             try await api.supprimerCompte()
             Stockage.oublierRevelees(eleve)
+            Stockage.ecrire(nil, eleve: eleve)
             Stockage.identifiant = ""
             fermerLocalement()
         }
@@ -215,6 +232,7 @@ final class Magasin {
         if !demo {
             Stockage.effacerCache()
             Stockage.effacerCartes()
+            PiecesJointes.effacer()
             Rappels.annuler()
             Stockage.effacerCookies()
             Stockage.pronoteRefuse = false
@@ -234,7 +252,9 @@ final class Magasin {
         periodes = []
         notes = []
         revelees = []
-        devoirs = []
+        devoirsPronote = []
+        carnet = Carnet()
+        conges = []
         cours = []
         joursConnus = []
         toutesNotes = nil
@@ -269,7 +289,7 @@ final class Magasin {
         periode = reponse.periode
         periodeChoisie = ""
         periodes = listePeriodes?.periodes ?? []
-        devoirs = listeDevoirs
+        devoirsPronote = listeDevoirs
         finDevoirs = fin
         if let etat {
             prefs = etat.prefs
@@ -286,6 +306,7 @@ final class Magasin {
         dernierRafraichissement = Date()
         joursCharges = []
         try? await assurerAvenir(base)
+        await lireConges()
         sauver()
     }
 
@@ -302,9 +323,11 @@ final class Magasin {
     private func restaurerCache() -> Bool {
         guard let cache = Stockage.lireCache(), eleve.isEmpty || cache.eleve == eleve else { return false }
         eleve = cache.eleve
+        ouvrirCarnet()
+        conges = cache.conges ?? []
         periode = cache.periode
         notes = cache.notes
-        devoirs = cache.devoirs
+        devoirsPronote = cache.devoirs
         finDevoirs = cache.finDevoirs
         cours = cache.cours
         joursConnus = cache.joursConnus ?? []
@@ -322,8 +345,8 @@ final class Magasin {
         // Le cache sert de référence à la veille : seulement la période courante.
         guard !demo, periodeChoisie.isEmpty else { return }
         let cache = Cache(
-            eleve: eleve, periode: periode, notes: notes, devoirs: devoirs, finDevoirs: finDevoirs,
-            cours: cours, joursConnus: joursConnus, prefs: prefs, faits: faits)
+            eleve: eleve, periode: periode, notes: notes, devoirs: devoirsPronote, finDevoirs: finDevoirs,
+            cours: cours, joursConnus: joursConnus, conges: conges, prefs: prefs, faits: faits)
         Stockage.ecrire(cache)
         programmerRappels(cache)
     }
@@ -343,7 +366,91 @@ final class Magasin {
         if let cache = Stockage.lireCache() { programmerRappels(cache) }
     }
 
+    // MARK: Carnet de l'élève
+
+    private func ouvrirCarnet() {
+        carnet = Stockage.lireCarnet(eleve)
+        carnet.ranger(Jour.aujourdhui())
+    }
+
+    func modifierCarnet(_ action: (inout Carnet) -> Void) {
+        action(&carnet)
+        guard !demo else { return }
+        Stockage.ecrire(carnet, eleve: eleve)
+        reprogrammerRappels()
+    }
+
+    func objectif(_ matiere: String) -> Double { carnet.objectifs[matiere] ?? prefs.objectif }
+
+    /// Moyennes de toute l'année si elles sont chargées, sinon de la période affichée.
+    var moyennesAnnee: [String: Double] { moyennes(toutesNotes ?? notes).par }
+
+    var matieresConnues: [String] {
+        Set(cours.map(\.matiere) + notes.map(\.matiere) + devoirs.map(\.matiere)).sorted { $0.localizedCompare($1) == .orderedAscending }
+    }
+
+    func reveiller(_ jour: String, _ oui: Bool) {
+        var sautes = carnet.reveil.sautes
+        if oui { sautes.remove(jour) } else { sautes.insert(jour) }
+        modifierCarnet { $0.reveil.sautes = sautes }
+    }
+
+    /// Une révision planifiée sans notification passerait inaperçue.
+    func demanderNotifications() async {
+        guard !demo else { return }
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        reprogrammerRappels()
+    }
+
+    func enregistrer(_ t: Tache) {
+        modifierCarnet { c in
+            if let i = c.taches.firstIndex(where: { $0.id == t.id }) { c.taches[i] = t } else { c.taches.append(t) }
+        }
+    }
+
+    func supprimer(_ t: Tache) { modifierCarnet { $0.taches.removeAll { $0.id == t.id } } }
+
+    func tache(_ d: Devoir) -> Tache? { d.tache.flatMap { id in carnet.taches.first { $0.id == id } } }
+
+    func plan(_ cle: String) -> PlanRevision? { carnet.plans.first { $0.id == cle } }
+
+    func enregistrer(_ p: PlanRevision) {
+        modifierCarnet { c in
+            c.plans.removeAll { $0.id == p.id }
+            c.plans.append(p)
+            c.plans.sort { $0.date < $1.date }
+        }
+    }
+
+    func supprimer(_ p: PlanRevision) { modifierCarnet { $0.plans.removeAll { $0.id == p.id } } }
+
+    func cocher(_ p: PlanRevision, jour: String) {
+        modifierCarnet { c in
+            guard let i = c.plans.firstIndex(where: { $0.id == p.id }), let s = c.plans[i].seances.firstIndex(where: { $0.jour == jour }) else { return }
+            c.plans[i].seances[s].faite.toggle()
+        }
+    }
+
     // MARK: PRONOTE en direct
+
+    /// Déjà donnés à l'ouverture de la session : aucune requête de plus.
+    private func lireConges() async {
+        if let pronote, let liste = try? await pronote.conges() { conges = liste }
+    }
+
+    /// Télécharge un fichier joint et renvoie sa copie sur l'iPhone.
+    func ouvrirFichier(_ f: Fichier, de d: Devoir) async throws -> URL {
+        let copie = PiecesJointes.emplacement(f, de: d)
+        if PiecesJointes.recente(copie) { return copie }
+        do {
+            let donnees = try await direct { try await $0.telecharger(f, de: d) }
+            try PiecesJointes.ecrire(donnees, copie)
+        } catch let erreur as ErreurAPI {
+            // Hors ligne, une copie ancienne vaut mieux que rien.
+            guard erreur.statut == 0, FileManager.default.fileExists(atPath: copie.path) else { throw erreur }
+        }
+        return copie
+    }
 
     private func direct<T: Sendable>(_ action: @Sendable (ClientPronote) async throws -> T) async throws -> T {
         guard let pronote, !Stockage.pronoteRefuse else { throw ErreurAPI.refusee }
@@ -439,12 +546,13 @@ final class Magasin {
             if nouvelles { chargeLe["toutes-notes"] = nil }
             notes = reponse.notes
             periode = reponse.periode
-            devoirs = listeDevoirs
+            devoirsPronote = listeDevoirs
             finDevoirs = fin
             liaison = .aJour
             dernierRafraichissement = Date()
             joursCharges = []
             try? await assurerAvenir(base)
+            await lireConges()
             sauver()
             if nouvelles {
                 toast = "Du nouveau dans tes notes"
@@ -586,6 +694,10 @@ final class Magasin {
     // MARK: Actions
 
     func cocher(_ d: Devoir, _ valeur: Bool) async {
+        if var t = tache(d) {
+            t.fait = valeur
+            return enregistrer(t)
+        }
         faits[d.cle] = valeur
         sauver()
         guard let api, !demo else { return }

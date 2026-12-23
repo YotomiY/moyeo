@@ -41,6 +41,21 @@ def _v(valeur) -> dict:
     return {"_T": 24, "V": valeur}
 
 
+def _pdf(texte: str) -> bytes:
+    flux = f"BT /F1 28 Tf 60 720 Td ({texte}) Tj ET".encode()
+    objets = [
+        b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(flux), flux), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    sortie, places = b"%PDF-1.4\n", []
+    for i, objet in enumerate(objets, 1):
+        places.append(len(sortie))
+        sortie += b"%d 0 obj%s endobj\n" % (i, objet)
+    table = b"".join(b"%010d 00000 n \n" % p for p in places)
+    return sortie + b"xref\n0 6\n0000000000 65535 f \n" + table + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % len(sortie)
+
+
 class Seance:
     def __init__(self, chiffre: bool, compresse: bool) -> None:
         self.cle, self.iv = _md5(b""), bytes(16)
@@ -105,6 +120,8 @@ class Pronote:
             "ListePeriodes": self._periodes(), "versionPN": "2026.0.0",
             "ListeHeures": _v([{"G": i, "L": f"{8 + i:02d}h00"} for i in range(11)]),
             "ListeHeuresFin": _v([{"G": i, "L": h} for i, h in enumerate(fins)]),
+            "listeJoursFeries": _v([
+                {"L": "Vacances d'essai", "N": "V#1", "dateDebut": _date(_jour(30)), "dateFin": _date(_jour(44))}]),
         }
 
     def _notes(self, periode: str) -> list[dict]:
@@ -270,6 +287,17 @@ class Pronote:
             return {"listeAbsences": _v(self._presence())}
         return {}
 
+    def fichier(self, chemin: str, session: str) -> bytes | None:
+        s = self.seances.get(session)
+        m = re.fullmatch(r"/pronote/FichiersExternes/([0-9a-f]+)/[^/]+", chemin)
+        if not s or not s.connectee or not m:
+            return None
+        try:
+            demande = json.loads(Padding.unpad(s.aes(bytes.fromhex(m[1]), False), 16))
+        except ValueError:
+            return None
+        return _pdf("Fiche de revision") if demande == {"N": "F#12", "Actif": True} else None
+
     def traiter(self, identifiant: str, corps: dict) -> dict:
         def erreur(code: int, titre: str) -> dict:
             return {"Erreur": {"G": code, "Titre": titre}}
@@ -320,16 +348,21 @@ def lancer(port: int = 0, hote: str = "127.0.0.1", **options) -> tuple[Pronote, 
     class Gestionnaire(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def _repondre(self, corps: str, type_: str) -> None:
-            octets = corps.encode()
-            self.send_response(200)
-            self.send_header("Content-Type", type_ + "; charset=utf-8")
+        def _repondre(self, corps: str | bytes, type_: str, statut: int = 200) -> None:
+            octets = corps if isinstance(corps, bytes) else corps.encode()
+            self.send_response(statut)
+            self.send_header("Content-Type", type_ if isinstance(corps, bytes) else type_ + "; charset=utf-8")
             self.send_header("Content-Length", str(len(octets)))
             self.end_headers()
             self.wfile.write(octets)
 
         def do_GET(self) -> None:
-            page = self.path.split("?")[0]
+            page, _, reste = self.path.partition("?")
+            if page.startswith("/pronote/FichiersExternes/"):
+                octets = pronote.fichier(page, reste.removeprefix("Session="))
+                if octets is None:
+                    return self._repondre("<html><body>404</body></html>", "text/html", 404)
+                return self._repondre(octets, "application/pdf")
             if page != "/pronote/eleve.html":
                 return self._repondre("<html><body>Portail de l'ENT</body></html>", "text/html")
             identifiant = str(secrets.randbelow(9_000_000) + 1_000_000)

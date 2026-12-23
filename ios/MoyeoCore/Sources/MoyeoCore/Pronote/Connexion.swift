@@ -35,6 +35,7 @@ final class Connexion: @unchecked Sendable {
     private(set) var periodeCourante: PeriodePronote?
     private(set) var heuresDebut: [[String: Any]] = []
     private(set) var heuresFin: [[String: Any]] = []
+    private(set) var conges: [Conge] = []
     private var premierLundi = ""
 
     private init(racine: String, attributs: [String: String], reseau: URLSession) throws {
@@ -124,6 +125,12 @@ final class Connexion: @unchecked Sendable {
         self.navigateur = navigateur ?? texte(r["identifiantNav"])
         heuresDebut = liste(general["ListeHeures"])
         heuresFin = liste(general["ListeHeuresFin"])
+        conges = liste(general["listeJoursFeries"]).compactMap { d in
+            guard let debut = Moment(texte(chemin(d, "dateDebut", "V")))?.jour else { return nil }
+            return Conge(
+                nom: (texte(d["L"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines), debut: debut,
+                fin: max(debut, Moment(texte(chemin(d, "dateFin", "V")))?.jour ?? debut))
+        }
         periodes = liste(general["ListePeriodes"]).compactMap { p in
             guard let id = texte(p["N"]), let nom = texte(p["L"]), let debut = Moment(texte(chemin(p, "dateDebut", "V"))),
                 let fin = Moment(texte(chemin(p, "dateFin", "V")))
@@ -210,6 +217,17 @@ final class Connexion: @unchecked Sendable {
         }
         if !data.isEmpty { requete["data"] = data }
         return try await poster(fonction, requete)
+    }
+
+    /// Fichier déposé par un professeur.
+    func fichier(_ adresse: String) async throws -> Data {
+        let absent = ErreurAPI("Ce fichier n'est plus disponible dans PRONOTE.", statut: 404)
+        guard adresse.hasPrefix(racine + "/FichiersExternes/"), let url = URL(string: adresse) else { throw absent }
+        let (donnees, reponse) = try await Self.joindre(URLRequest(url: url, timeoutInterval: 60), reseau)
+        // Une session expirée renvoie une page HTML à la place du fichier.
+        let page = (reponse.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("text/html")
+        guard reponse.statusCode == 200, !page || url.pathExtension.lowercased().hasPrefix("htm") else { throw absent }
+        return donnees
     }
 
     private func poster(_ fonction: String, _ requete: [String: Any], nouvelIV: Data? = nil) async throws -> [String: Any] {

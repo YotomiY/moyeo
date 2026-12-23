@@ -4,6 +4,7 @@ import SwiftUI
 struct DevoirsView: View {
     @Environment(Magasin.self) private var magasin
     @State private var fiche: Fiche?
+    @State private var ajout: Tache?
 
     var body: some View {
         let base = Jour.aujourdhui()
@@ -35,6 +36,12 @@ struct DevoirsView: View {
                 }
             }
             .navigationTitle("Devoirs")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Ajouter un devoir ou un contrôle", systemImage: "plus") { ajout = .nouvelle() }
+                }
+            }
+            .sheet(item: $ajout) { TacheView(tache: $0) }
             .refreshable { await magasin.rafraichir(manuel: true) }
             .sheet(item: $fiche) { FicheView(fiche: $0) }
         }
@@ -89,6 +96,7 @@ struct LigneDevoir: View {
                         Image(systemName: StyleMatiere(devoir.matiere).icone).font(.caption)
                             .foregroundStyle(StyleMatiere(devoir.matiere).couleur).accessibilityHidden(true)
                         Text(devoir.matiere).font(.subheadline.bold()).lineLimit(1)
+                        if devoir.tache != nil { Pastille(texte: "perso") }
                         if rang(devoir.matiere) < 3 {
                             Pastille(texte: etiquette(devoir.matiere), genre: .accent)
                         }
@@ -115,6 +123,7 @@ struct LigneDevoir: View {
 }
 
 struct LigneEvaluation: View {
+    @Environment(Magasin.self) private var magasin
     let evaluation: Evaluation
     @Binding var fiche: Fiche?
 
@@ -138,6 +147,9 @@ struct LigneEvaluation: View {
                     Text("\(evaluation.texte) · \(u.texte)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
+                if magasin.plan(evaluation.cle) != nil {
+                    Image(systemName: "brain.head.profile").font(.caption).foregroundStyle(Color.accent).accessibilityLabel("Révisions planifiées")
+                }
                 Pastille(texte: "J-\(max(0, u.reste))", genre: u.urgent ? .alerte : .neutre)
             }
             .multilineTextAlignment(.leading)

@@ -71,8 +71,8 @@ struct ReglagesView: View {
             } footer: {
                 if !magasin.demo { Text(
                         magasin.serveur == nil
-                            ? "Tout est sur cet iPhone : rien d'autre à effacer."
-                            : "La suppression efface du serveur ton compte, tes partages, tes amis et tes abonnements.") }
+                            ? "Tout est sur cet iPhone. Te déconnecter garde tes tâches, révisions et objectifs ; supprimer les efface aussi."
+                            : "La suppression efface du serveur ton compte, tes partages, tes amis et tes abonnements, et de l'iPhone tes tâches, révisions et objectifs.") }
             }
         }
         .fondMoyeo()

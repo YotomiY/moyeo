@@ -6,6 +6,8 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).rafraichir</string>
 	</array>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Moyeo te réveille selon l'heure de ton premier cours.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

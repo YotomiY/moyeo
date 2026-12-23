@@ -18,6 +18,7 @@ struct MatiereView: View {
         let ordonnees = triees(magasin.notes).filter { $0.matiere == matiere && !magasin.verrouillee($0) }
         Page {
             entete.apparition()
+            cible
             if ordonnees.count > 1 { courbe(ordonnees).apparition(1) }
             Rubrique(titre: "Notes · \(toutes.count)") {
                 Lignes(elements: toutes) { note in
@@ -54,6 +55,23 @@ struct MatiereView: View {
         }
         .frame(maxWidth: .infinity)
         .carte()
+    }
+
+    @ViewBuilder private var cible: some View {
+        let objectif = magasin.objectif(matiere)
+        if let b = besoin(magasin.notes, matiere: matiere, objectif: objectif) {
+            NavigationLink { ObjectifsView() } label: {
+                HStack {
+                    Label("Pour avoir \(nombre(objectif, decimales: 1)), au prochain contrôle", systemImage: "target").font(.subheadline)
+                    Spacer()
+                    ValeurBesoin(besoin: b)
+                }
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(Color.primary)
+                .carte()
+            }
+            .buttonStyle(Pression())
+        }
     }
 
     private func courbe(_ notes: [Note]) -> some View {

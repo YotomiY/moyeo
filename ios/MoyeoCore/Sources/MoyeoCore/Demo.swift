@@ -12,6 +12,7 @@ public struct Demo: Sendable {
     public let amis: [Ami]
     public let amisCours: [AmiEmploi]
     public let classement: Classement
+    public let conges: [Conge]
     public let menus: [Repas]
     public let informations: [Information]
     public let texteInformation = "Les portes du lycée ouvrent samedi de 9 h à 16 h. Des volontaires sont recherchés pour guider les visiteurs."
@@ -51,6 +52,7 @@ public struct Demo: Sendable {
             c("SVT", 2, "11:30", "12:30", "Labo"),
             c("Français", 3, "09:00", "10:00", "D02"),
         ]
+        conges = [Conge(nom: "Vacances de printemps", debut: j(20), fin: j(34))]
         let lundi = Jour.lundi(base)
         menus = [
             [["Carottes râpées"], ["Poulet rôti", "Omelette"], ["Riz"], ["Compote"]],

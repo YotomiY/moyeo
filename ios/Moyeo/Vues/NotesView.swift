@@ -109,7 +109,8 @@ struct CarteVacances: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Vacances").font(.system(.headline, design: .rounded))
                 if let retour = magasin.prochaineReprise(apres: jour) {
-                    Text("Reprise \(Jour.long(retour))").font(.subheadline).foregroundStyle(.secondary)
+                    let jours = Jour.ecart(de: jour, a: retour)
+                    Text("Reprise \(jours > 1 ? "dans \(jours) jours, " : "")\(Jour.long(retour))").font(.subheadline).foregroundStyle(.secondary)
                 } else {
                     Text("Pas de cours. Profite du temps libre.").font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -117,5 +118,34 @@ struct CarteVacances: View {
         }
         .carte()
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Jours avant les prochaines vacances. Pendant, `CarteVacances` dit quand les cours reprennent.
+struct CompteARebours: View {
+    @Environment(Magasin.self) private var magasin
+
+    var body: some View {
+        let base = Jour.aujourdhui()
+        if case .vacances(let nom, let jour) = magasin.compteARebours(base) {
+            let jours = Jour.ecart(de: base, a: jour)
+            HStack(spacing: 14) {
+                VStack(spacing: -2) {
+                    Text("\(jours)").font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit().minimumScaleFactor(0.7).lineLimit(1)
+                    Text(jours > 1 ? "jours" : "jour").font(.caption2.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .background(Color.orange.gradient, in: .rect(cornerRadius: 18, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Avant les vacances").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(nom ?? "Bientôt les vacances").font(.system(.headline, design: .rounded))
+                    Text("À partir du \(Jour.long(jour))").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .carte()
+            .accessibilityElement(children: .combine)
+        }
     }
 }

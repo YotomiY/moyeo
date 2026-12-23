@@ -52,7 +52,8 @@ private let motifControle = try! NSRegularExpression(
     pattern: #"contr[ôo]le|[ée]valuation|interro|\bDS\b"#, options: .caseInsensitive)
 
 public func estControle(_ d: Devoir) -> Bool {
-    motifControle.firstMatch(in: d.texte, range: NSRange(d.texte.startIndex..., in: d.texte)) != nil
+    if let controle = d.controle { return controle }
+    return motifControle.firstMatch(in: d.texte, range: NSRange(d.texte.startIndex..., in: d.texte)) != nil
 }
 
 public func ecartType(_ valeurs: [Double]) -> Double? {
@@ -69,6 +70,31 @@ public func noteCible(_ notes: [Note], matiere: String, coef: Double, objectif: 
     }
     guard let bas = avec(0), let haut = avec(20), abs(haut - bas) >= 1e-9 else { return nil }
     return (objectif - bas) / (haut - bas) * 20
+}
+
+public enum Besoin: Equatable, Sendable {
+    /// Même un 0 ne ferait pas passer sous l'objectif.
+    case atteint
+    case note(Double)
+    case impossible
+
+    init(_ x: Double) { self = x <= 0 ? .atteint : x > 20 + 1e-9 ? .impossible : .note(min(20, x)) }
+}
+
+/// Note à obtenir à chacun des `nombre` prochains contrôles de `matiere` pour
+/// que la moyenne de cette matière atteigne `objectif`.
+public func besoin(_ notes: [Note], matiere: String, objectif: Double, coef: Double = 1, nombre: Int = 1) -> Besoin? {
+    let poids = coef * Double(nombre)
+    guard poids > 0 else { return nil }
+    let passees = valides(notes).filter { $0.matiere == matiere }
+    let coefs = passees.reduce(0) { $0 + ($1.coef ?? 1) }
+    let points = passees.reduce(0) { $0 + (sur20($1) ?? 0) * ($1.coef ?? 1) }
+    return Besoin((objectif * (coefs + poids) - points) / poids)
+}
+
+/// Même question pour la moyenne générale.
+public func besoinGeneral(_ notes: [Note], matiere: String, objectif: Double, coef: Double = 1, nombre: Int = 1) -> Besoin? {
+    noteCible(notes, matiere: matiere, coef: coef * Double(nombre), objectif: objectif).map(Besoin.init)
 }
 
 /// Moyenne générale cumulée après chaque note, pour la courbe d'accueil.

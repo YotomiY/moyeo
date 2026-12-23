@@ -35,7 +35,7 @@ struct DevoirsDemainIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let cache = try cacheLu()
         let demain = Jour.ajouter(Jour.aujourdhui(), 1)
-        let texte = rappel(pour: demain, devoirs: cache.devoirs, faits: cache.faits, cours: cache.cours)?.corps
+        let texte = rappel(pour: demain, devoirs: cache.devoirs + Stockage.lireCarnet(cache.eleve).taches.map(\.devoir), faits: cache.faits, cours: cache.cours)?.corps
             ?? "Rien à rendre pour demain."
         return .result(value: texte, dialog: "\(texte)")
     }

@@ -12,6 +12,7 @@ struct Cache: Codable {
     var cours: [Cours]
     /// Jours dont l'emploi du temps a été lu, même vide.
     var joursConnus: Set<String>?
+    var conges: [Conge]?
     var prefs: Prefs
     var faits: [String: Bool]
 }

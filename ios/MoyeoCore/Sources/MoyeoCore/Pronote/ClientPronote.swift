@@ -132,13 +132,23 @@ public actor ClientPronote: SourceScolaire {
     }
 
     public func devoirs(_ debut: String, _ fin: String) async throws -> [Devoir] {
+        try await avecSession { c in try await lireDevoirs(c, debut, fin) }
+    }
+
+    /// Fichier joint à un devoir. Son adresse ne vaut que pour la session qui l'a
+    /// donnée : si elle a changé depuis, on relit le devoir pour avoir la nouvelle.
+    public func telecharger(_ fichier: Fichier, de devoir: Devoir) async throws -> Data {
         try await avecSession { c in
-            let domaine = "[\(c.semaine(debut))..\(c.semaine(fin))]"
-            let r = try await c.appeler("PageCahierDeTexte", onglet: 88, ["domaine": ["_T": 8, "V": domaine] as [String: Any]])
-            return try lire(r["ListeTravauxAFaire"], obligatoire: true) { Lecture.devoir($0, c) }
-                .filter { (debut...fin).contains($0.date) }
+            if fichier.url.hasSuffix("?Session=\(c.numeroSession)") { return try await c.fichier(fichier.url) }
+            let actuel = try await lireDevoirs(c, devoir.date, devoir.date).first { $0.cle == devoir.cle }
+            let homonymes = (actuel?.fichiers ?? []).filter { $0.nom == fichier.nom && $0.depose }
+            let rang = devoir.fichiers.prefix { $0 != fichier }.filter { $0.nom == fichier.nom && $0.depose }.count
+            return try await c.fichier((homonymes.indices.contains(rang) ? homonymes[rang] : homonymes.first)?.url ?? "")
         }
     }
+
+    /// Vacances et jours fériés de l'établissement, donnés à l'ouverture de la session.
+    public func conges() async throws -> [Conge] { try await avecSession { $0.conges } }
 
     public func cours(_ debut: String, _ fin: String) async throws -> [Cours] {
         try await avecSession { c in
@@ -228,7 +238,8 @@ public actor ClientPronote: SourceScolaire {
             }
             let neuve = try await self.ouvrir(pin: nil)
             do { return try await action(neuve) } catch {
-                if (error as? ErreurAPI)?.statut != 403 { await self.oublier() }
+                // Rubrique fermée ou fichier absent : la session reste bonne.
+                if ![403, 404].contains((error as? ErreurAPI)?.statut) { await self.oublier() }
                 throw error
             }
         }
@@ -247,6 +258,13 @@ public actor ClientPronote: SourceScolaire {
             throw erreur
         }
     }
+}
+
+private func lireDevoirs(_ c: Connexion, _ debut: String, _ fin: String) async throws -> [Devoir] {
+    let domaine = "[\(c.semaine(debut))..\(c.semaine(fin))]"
+    let r = try await c.appeler("PageCahierDeTexte", onglet: 88, ["domaine": ["_T": 8, "V": domaine] as [String: Any]])
+    return try lire(r["ListeTravauxAFaire"], obligatoire: true) { Lecture.devoir($0, c) }
+        .filter { (debut...fin).contains($0.date) }
 }
 
 /// Lit une liste en écartant les entrées illisibles, sauf si toutes le sont.

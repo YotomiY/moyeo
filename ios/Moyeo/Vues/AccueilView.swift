@@ -28,6 +28,9 @@ struct AccueilView: View {
                     MaintenantView(fiche: $fiche)
                 }
                 .apparition()
+                CarteMatin()
+                CompteARebours()
+                RevisionsDuJour()
                 aVenir
                 devoirs
                 dernieresNotes
