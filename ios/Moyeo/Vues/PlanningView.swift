@@ -10,6 +10,7 @@ struct PlanningView: View {
     @State private var calendrier: URL?
     /// Sens du dernier déplacement : 1 vers le futur, −1 vers le passé.
     @State private var sens = 1
+    @State private var glisse = Glisse()
 
     /// Retient le sens avant de changer de jour, pour l'animation.
     private var choix: Binding<String> {
@@ -38,7 +39,7 @@ struct PlanningView: View {
                     if semaine {
                         SemaineView(jour: $jour, fiche: $fiche).transition(.opacity)
                     } else {
-                        JourView(jour: jour, fiche: $fiche, creneau: $creneau)
+                        JourView(jour: jour, fiche: sansBalayage($fiche), creneau: sansBalayage($creneau))
                             .id(jour)
                             .transition(.asymmetric(
                                 insertion: .move(edge: sens > 0 ? .trailing : .leading).combined(with: .opacity),
@@ -90,11 +91,21 @@ struct PlanningView: View {
 
     /// Balayer de côté change de jour, sauf quand les colonnes d'amis défilent.
     private var balayage: some Gesture {
-        DragGesture(minimumDistance: 30).onEnded { g in
+        DragGesture(minimumDistance: 20).onChanged { g in
+            if abs(g.translation.width) > abs(g.translation.height) { glisse.date = Date() }
+        }
+        .onEnded { g in
             let (x, y) = (g.translation.width, g.translation.height)
             guard magasin.prefs.modeAmis != .parallele, abs(x) > 60, abs(x) > abs(y) * 2 else { return }
             choix.wrappedValue = Jour.ajouter(jour, x < 0 ? 1 : -1)
         }
+    }
+
+    /// Balayer en partant d'un cours ne doit pas aussi l'ouvrir.
+    private func sansBalayage<T>(_ choix: Binding<T?>) -> Binding<T?> {
+        Binding(
+            get: { choix.wrappedValue },
+            set: { if $0 == nil || Date().timeIntervalSince(glisse.date) > 0.35 { choix.wrappedValue = $0 } })
     }
 
     private var modeAmis: Binding<ModeAmis> {
@@ -103,6 +114,9 @@ struct PlanningView: View {
             set: { mode in Task { await magasin.changerModeAmis(mode, jour: jour) } })
     }
 }
+
+/// Référence : suivre le doigt ne doit pas redessiner le planning.
+private final class Glisse { var date = Date.distantPast }
 
 extension Creneau: @retroactive Identifiable {
     public var id: String { texte }

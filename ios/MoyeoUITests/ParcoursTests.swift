@@ -62,6 +62,7 @@ final class ParcoursTests: XCTestCase {
         capture("05-devoirs")
 
         onglet("Amis")
+        for _ in 0..<4 where !element("Léa").exists { app.swipeUp() }
         voir("Léa")
         capture("06-amis")
 
@@ -152,6 +153,9 @@ final class ParcoursTests: XCTestCase {
         let code = donnees.base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         app.open(URL(string: "moyeo://ami?c=" + code)!)
+        // iOS demande parfois s'il faut ouvrir l'application.
+        let systeme = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if systeme.waitForExistence(timeout: 5) { systeme.buttons.element(boundBy: systeme.buttons.count - 1).tap() }
         let alerte = app.alerts["Ajouter Zoé ?"]
         XCTAssertTrue(alerte.waitForExistence(timeout: 10))
         capture("24-carte-recue")
@@ -174,6 +178,7 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(cours.waitForExistence(timeout: 5))
         cours.swipeLeft()
         XCTAssertTrue(aujourdhui.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Fermer"].waitForExistence(timeout: 1), "balayer a ouvert le cours")
         capture("26-lendemain")
         aujourdhui.tap()
         XCTAssertTrue(aujourdhui.waitForNonExistence(timeout: 5))

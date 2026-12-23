@@ -7,7 +7,7 @@ struct BienvenueView: View {
     private let atouts = [
         ("chart.line.uptrend.xyaxis", "Notes et moyennes", "Chaque note, chaque matière, ta progression en un coup d'œil."),
         ("checklist", "Devoirs et contrôles", "Ce qui est à rendre, ce qui arrive, ce qui est fait."),
-        ("person.2", "Emploi du temps partagé", "Un code à 6 chiffres suffit pour retrouver tes amis."),
+        ("person.2", "Emploi du temps partagé", "Un QR code suffit pour échanger avec tes amis, sans serveur."),
         ("bell", "Notifications", "Une alerte quand une nouvelle note est repérée."),
     ]
 

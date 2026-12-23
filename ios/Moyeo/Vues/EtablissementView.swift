@@ -52,7 +52,15 @@ struct CantineView: View {
     @State private var semaine = Jour.lundi(Jour.aujourdhui())
 
     var body: some View {
-        VStack(spacing: 0) {
+        Direct { try await magasin.menus(semaine) } contenu: { menus in
+            Page {
+                if menus.isEmpty { Vide(texte: "Aucun menu publié cette semaine.", icone: "fork.knife") }
+                ForEach(menus) { repas in carte(repas) }
+            }
+        }
+        .id(semaine)
+        .transition(.opacity)
+        .safeAreaInset(edge: .top) {
             HStack {
                 Button { semaine = Jour.ajouter(semaine, -7) } label: { Image(systemName: "chevron.left").padding(8) }
                     .accessibilityLabel("Semaine précédente")
@@ -62,19 +70,13 @@ struct CantineView: View {
                 Button { semaine = Jour.ajouter(semaine, 7) } label: { Image(systemName: "chevron.right").padding(8) }
                     .accessibilityLabel("Semaine suivante")
             }
+            .padding(8)
+            .verre(Capsule())
+            .frame(maxWidth: 760)
             .padding(.horizontal, 16)
-            Direct { try await magasin.menus(semaine) } contenu: { menus in
-                Page {
-                    if menus.isEmpty { Vide(texte: "Aucun menu publié cette semaine.", icone: "fork.knife") }
-                    ForEach(menus) { repas in carte(repas) }
-                }
-            }
-            .id(semaine)
-            .transition(.opacity)
         }
         .animation(.spring(duration: 0.4), value: semaine)
         .sensoryFeedback(.selection, trigger: semaine)
-        .background { Fond() }
         .navigationTitle("Cantine")
         .navigationBarTitleDisplayMode(.inline)
     }
