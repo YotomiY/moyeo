@@ -128,7 +128,14 @@ final class PronoteTests: XCTestCase {
         let periodes = try await c.periodes().periodes
         XCTAssertFalse(eleve.isEmpty || periodes.isEmpty)
         var notes: [String: Int] = [:]
-        for p in periodes { notes[p.nom] = try await c.notes(periode: p.nom).notes.count }
+        var listes: [[Note]] = []
+        for p in periodes {
+            listes.append(try await c.notes(periode: p.nom).notes)
+            notes[p.nom] = listes.last!.count
+        }
+        let toutes = fusionner(listes)
+        print("PRONOTE toutes les notes:", toutes.count, "dont distinctes:", Set(listes.joined().map(signature)).count)
+        XCTAssertEqual(Set(toutes.map(signature)), Set(listes.joined().map(signature)))
         let devoirs = try await c.devoirs(Jour.ajouter(base, -60), Jour.ajouter(base, 60))
         let cours = try await c.cours(Jour.ajouter(base, -28), Jour.ajouter(base, 28))
         let vie = try await c.absences()

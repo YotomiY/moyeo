@@ -1,5 +1,9 @@
 import MoyeoCore
 
+/// Jours de devoirs demandés d'avance : de quoi voir la rentrée pendant les
+/// vacances. PRONOTE les donne en une requête ; le serveur accepte 62 jours.
+let horizonDevoirs = 60
+
 /// Où lire les données scolaires : PRONOTE en direct si l'iPhone a les
 /// identifiants, sinon le serveur Moyeo.
 struct Source: Sendable {

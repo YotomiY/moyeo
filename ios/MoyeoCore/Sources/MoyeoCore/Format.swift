@@ -67,6 +67,9 @@ public enum Jour {
         formater(iso, "MMM").replacingOccurrences(of: ".", with: "")
     }
 
+    /// « décembre 2026 »
+    public static func moisAnnee(_ iso: String) -> String { formater(iso, "MMMM yyyy") }
+
     public static func relatif(_ iso: String, base: String) -> String {
         switch ecart(de: base, a: iso) {
         case 0: return "Aujourd'hui"

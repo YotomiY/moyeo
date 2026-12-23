@@ -29,7 +29,7 @@ struct PlanningView: View {
                         Text(majuscule(Jour.long(jour))).font(.system(.title3, design: .rounded, weight: .bold)).contentTransition(.numericText())
                         Spacer()
                         let n = magasin.cours.filter { $0.jour == jour }.count
-                        Text(n == 0 ? "pas de cours" : "\(n) cours").font(.subheadline).foregroundStyle(.secondary)
+                        Text(n > 0 ? "\(n) cours" : magasin.connu(jour) ? "pas de cours" : "").font(.subheadline).foregroundStyle(.secondary)
                     }
                     Picker("Période affichée", selection: $semaine) {
                         Text("Jour").tag(false)
@@ -191,9 +191,17 @@ private struct JourView: View {
         let mode = magasin.prefs.modeAmis
         let journee = construireJournee(magasin.cours, jour: jour)
         let amis = mode == .parallele ? magasin.amisCours(jour) : []
-        if !journee.aDesCours && mode == .seul {
-            Vide(texte: "Pas de cours ce jour-là. Profite du temps libre.", icone: "sun.max")
+        let aucun = !magasin.cours.contains { $0.jour == jour }
+        if aucun && !magasin.connu(jour) {
+            Vide(texte: "L'emploi du temps de ce jour n'est pas encore chargé.", icone: "calendar")
+        } else if aucun && amis.isEmpty {
+            CarteVacances(jour: jour)
+            if mode != .seul {
+                Button("Qui est libre ?") { creneau = Creneau(debut: 8 * 60, fin: 18 * 60) }
+                    .font(.subheadline.weight(.semibold)).boutonSecondaire()
+            }
         } else {
+            if magasin.enVacances(jour) { CarteVacances(jour: jour) }
             HStack {
                 Pastille(texte: duree(journee.minutesCours), genre: .accent)
                 Pastille(texte: "\(duree(journee.minutesLibres)) libres")
@@ -346,7 +354,7 @@ private struct SemaineView: View {
                     Text(majuscule(Jour.court(courant))).font(.headline)
                         .foregroundStyle(courant == Jour.aujourdhui() ? Color.accent : .primary)
                     if liste.isEmpty {
-                        Text("Pas de cours").font(.subheadline).foregroundStyle(.tertiary)
+                        Text(magasin.connu(courant) ? "Vacances" : "Pas encore chargé").font(.subheadline).foregroundStyle(.tertiary)
                     } else {
                         Lignes(elements: liste) { c in
                             Button { fiche = .cours(c) } label: {

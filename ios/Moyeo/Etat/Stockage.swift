@@ -10,6 +10,8 @@ struct Cache: Codable {
     /// Dernier jour couvert par `devoirs`.
     var finDevoirs: String?
     var cours: [Cours]
+    /// Jours dont l'emploi du temps a été lu, même vide.
+    var joursConnus: Set<String>?
     var prefs: Prefs
     var faits: [String: Bool]
 }

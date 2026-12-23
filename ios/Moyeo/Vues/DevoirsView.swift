@@ -8,7 +8,7 @@ struct DevoirsView: View {
     var body: some View {
         let base = Jour.aujourdhui()
         let controles = evaluations(devoirs: magasin.devoirs, cours: magasin.cours, debut: base)
-        let jours = grouper(magasin.devoirs, limite: Jour.ajouter(base, 14))
+        let jours = grouper(magasin.devoirs)
         let total = jours.reduce(0) { $0 + $1.devoirs.count }
         let restants = jours.reduce(0) { $0 + $1.devoirs.filter { !magasin.fait($0) }.count }
 
@@ -23,7 +23,7 @@ struct DevoirsView: View {
                 }
                 Rubrique(titre: "À faire, jour par jour") {
                     if jours.isEmpty {
-                        Vide(texte: "Rien à faire sur les deux prochaines semaines.", icone: "checkmark.circle")
+                        Vide(texte: "Rien à faire pour le moment.", icone: "checkmark.circle")
                     } else {
                         HStack {
                             Pastille(texte: "\(restants) à faire", genre: .accent)

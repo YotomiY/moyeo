@@ -118,7 +118,7 @@ final class ParcoursTests: XCTestCase {
     func testMatiereEtEtablissement() {
         ouvrirDemo()
         let maths = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Maths' AND label CONTAINS 'depuis la 1re note'")).firstMatch
-        for _ in 0..<8 where !maths.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<14 where !maths.isHittable { app.swipeUp(velocity: .slow) }
         maths.tap()
         voir("Notes · 2")
         capture("20-matiere")
@@ -185,6 +185,25 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(aujourdhui.waitForNonExistence(timeout: 5))
     }
 
+    /// Contrôle de la rentrée, journée sans cours et liste de toutes les notes.
+    func testVacancesEtNotes() {
+        ouvrirDemo()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'guerre froide'")).firstMatch.waitForExistence(timeout: 5))
+        capture("30-accueil")
+        let toutes = app.buttons["Voir toutes mes notes"]
+        for _ in 0..<8 where !toutes.isHittable || toutes.frame.maxY > app.frame.height - 130 { app.swipeUp(velocity: .slow) }
+        toutes.tap()
+        voir("5 notes")
+        capture("31-notes")
+
+        onglet("Planning")
+        app.buttons["Semaine suivante"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Vacances'")).firstMatch.waitForExistence(timeout: 5))
+        capture("32-vacances")
+        app.buttons["Qui est libre ?"].tap()
+        voir("libre")
+    }
+
     func testRoulette() {
         ouvrirDemo()
         let note = app.buttons.matching(NSPredicate(format: "label CONTAINS 'lancer la roulette'")).firstMatch
@@ -233,6 +252,13 @@ final class ParcoursTests: XCTestCase {
         voir("Évaluations à venir", 20)
         voir("Lea")
         capture("11-connecte")
+        onglet("Plus")
+        app.buttons["Mes notes"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' notes'")).firstMatch.waitForExistence(timeout: 15))
+        sleep(3)
+        capture("33-notes-pronote")
+        app.navigationBars["Mes notes"].buttons.firstMatch.tap()
+
         onglet("Amis")
         voir("Entre iPhone, sans serveur")
         capture("12-sans-serveur")

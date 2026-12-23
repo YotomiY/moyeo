@@ -1,6 +1,6 @@
 import Foundation
 
-/// Jeu de données de démonstration, identique à celui du web (main.js).
+/// Jeu de données de démonstration, proche de celui du web (main.js).
 public struct Demo: Sendable {
     public let eleve = "Démo"
     public let periode: Periode
@@ -41,6 +41,7 @@ public struct Demo: Sendable {
             Devoir(matiere: "Anglais", texte: "Lire le chapitre 4", date: j(1)),
             Devoir(matiere: "Physique", texte: "Exercices 12 à 18 page 74", date: j(1)),
             Devoir(matiere: "Philosophie", texte: "Lire le texte de Kant", date: j(3)),
+            Devoir(matiere: "Histoire", texte: "Contrôle sur la guerre froide", date: j(12)),
         ]
         cours = [
             c("Anglais", 0, "09:00", "10:00", "B12", "Mme Durand"),

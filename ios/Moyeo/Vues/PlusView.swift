@@ -10,6 +10,7 @@ struct PlusView: View {
         NavigationStack {
             Page {
                 LazyVGrid(columns: colonnes, spacing: 14) {
+                    tuile("Mes notes", "Toute l'année", "list.star", .indigo, 0) { NotesView() }
                     tuile("Simulateur", "Et si j'avais 15 ?", "slider.horizontal.3", .blue, 0) { SimulateurView() }
                     tuile("Classement", "Entre amis", "trophy.fill", .orange, 1) { ClassementView() }
                     tuile("Absences", "Retards et punitions", "clock.badge.exclamationmark.fill", .pink, 2) { AbsencesView() }

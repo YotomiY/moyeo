@@ -26,7 +26,7 @@ enum Veille {
         guard pronote != nil || source.serveur != nil, var cache = Stockage.lireCache() else { return }
         planifier()
         let base = Jour.aujourdhui()
-        let fin = Jour.ajouter(base, 14)
+        let fin = Jour.ajouter(base, horizonDevoirs)
         async let n = source.lire { try await $0.notes(periode: "") }
         async let d = source.lire { try await $0.devoirs(base, fin) }
         let demain = Jour.ajouter(base, 1)
@@ -36,7 +36,7 @@ enum Veille {
 
         let notesConnues = Set(cache.notes.map(signature))
         let devoirsConnus = Set(cache.devoirs.map(\.cle))
-        // La fenêtre de 14 jours avance : un devoir au-delà de la précédente
+        // La fenêtre avance : un devoir au-delà de la précédente
         // n'est pas forcément nouveau, on ne l'annonce pas.
         let finConnue = cache.finDevoirs ?? base
         let nouvelles = reponse.notes.filter { $0.note != nil && !notesConnues.contains(signature($0)) }
@@ -53,7 +53,7 @@ enum Veille {
         cache.notes = reponse.notes
         cache.periode = reponse.periode
         cache.devoirs = devoirs
-        cache.finDevoirs = Jour.ajouter(base, 14)
+        cache.finDevoirs = fin
         // La déconnexion a pu effacer le cache pendant l'appel : ne pas le recréer.
         guard Stockage.lireCache()?.eleve == cache.eleve else { return }
         Stockage.ecrire(cache)

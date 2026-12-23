@@ -68,6 +68,6 @@ final class PlanningTests: XCTestCase {
     func testDemo() {
         let d = Demo(base: jour)
         XCTAssertEqual(d.notes.filter { estVerrouillee($0, revelees: d.revelees) }.map(\.matiere), ["Physique"])
-        XCTAssertEqual(evaluations(devoirs: d.devoirs, cours: d.cours, debut: jour).map(\.date), [jour, "2026-12-10"])
+        XCTAssertEqual(evaluations(devoirs: d.devoirs, cours: d.cours, debut: jour).map(\.date), [jour, "2026-12-10", "2026-12-20"])
     }
 }

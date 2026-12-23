@@ -78,6 +78,13 @@ semaines à venir : matières et horaires, et les moyennes si l'élève l'active
 ne passe par Internet. La carte ne se met pas à jour et peut être retransmise. À
 distance, la même carte s'envoie en fichier `.moyeo`.
 
+## Vacances et notes de l'année
+
+Un jour sans aucun cours, week-end compris, affiche « Vacances » et le jour de la
+reprise. L'application lit 60 jours de devoirs et, si une pause d'au moins cinq jours
+approche, cinq semaines de cours : les contrôles de la rentrée sont visibles avant.
+*Mes notes* réunit toutes les périodes ; une note rangée dans plusieurs n'apparaît qu'une fois.
+
 ## Siri et Raccourcis
 
 « Prochain cours avec Moyeo » et « Devoirs pour demain avec Moyeo » répondent à

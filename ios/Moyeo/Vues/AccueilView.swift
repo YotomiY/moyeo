@@ -66,10 +66,10 @@ struct AccueilView: View {
 
     private var aVenir: some View {
         let liste = evaluations(
-            devoirs: magasin.devoirs, cours: magasin.cours, debut: base, fin: Jour.ajouter(base, 7))
+            devoirs: magasin.devoirs, cours: magasin.cours, debut: base)
         return Rubrique(titre: "Évaluations à venir") {
             if liste.isEmpty {
-                Vide(texte: "Aucune évaluation prévue dans les 7 prochains jours.", icone: "doc.text")
+                Vide(texte: "Aucune évaluation annoncée pour le moment.", icone: "doc.text")
             } else {
                 Lignes(elements: Array(liste.prefix(6))) { LigneEvaluation(evaluation: $0, fiche: $fiche) }
             }
@@ -77,10 +77,10 @@ struct AccueilView: View {
     }
 
     private var devoirs: some View {
-        let jours = grouper(magasin.devoirs, limite: Jour.ajouter(base, 7)).prefix(3)
+        let jours = grouper(magasin.devoirs).prefix(3)
         return Rubrique(titre: "Devoirs à venir") {
             if jours.isEmpty {
-                Vide(texte: "Rien à rendre cette semaine.", icone: "checkmark.circle")
+                Vide(texte: "Rien à rendre pour le moment.", icone: "checkmark.circle")
             } else {
                 ForEach(jours) { JourneeDevoirs(journee: $0, maximum: 3, fiche: $fiche) }
                 Button("Voir tous les devoirs") { withAnimation { navigation.onglet = .devoirs } }
@@ -90,48 +90,16 @@ struct AccueilView: View {
     }
 
     private var dernieresNotes: some View {
-        let recentes = valides(magasin.notes)
-            .filter { $0.date >= Jour.ajouter(base, -3) }
-            .sorted { $0.date > $1.date }
+        let triees = magasin.notes.sorted { $0.date > $1.date }
+        let recentes = triees.prefix(max(5, triees.filter { $0.date >= Jour.ajouter(base, -3) }.count))
         return Rubrique(titre: "Dernières notes") {
             if recentes.isEmpty {
-                Vide(texte: "Aucune nouvelle note ces 3 derniers jours.", icone: "star")
+                Vide(texte: "Aucune note sur cette période.", icone: "star")
             } else {
-                Lignes(elements: recentes) { note in
-                    let cachee = magasin.verrouillee(note)
-                    Button {
-                        if cachee { aReveler = .note(note) } else { fiche = .note(note) }
-                    } label: {
-                        HStack(spacing: 12) {
-                            IconeMatiere(matiere: note.matiere)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(note.matiere).font(.subheadline.bold())
-                                    if cachee {
-                                        Pastille(texte: "Nouvelle", genre: .accent)
-                                    } else {
-                                        Text(Jour.court(note.date)).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                Text(
-                                    cachee
-                                        ? "Touche pour lancer la roulette et découvrir ta note."
-                                        : note.commentaire.isEmpty ? "Note publiée sur PRONOTE." : note.commentaire
-                                )
-                                .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(cachee ? "?" : nombre(sur20(note)))
-                                .font(.system(.title3, design: .rounded, weight: .bold)).monospacedDigit()
-                                .foregroundStyle(cachee ? Color.accent : .primary)
-                            Text("/20").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .multilineTextAlignment(.leading)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(Pression())
-                }
+                Lignes(elements: Array(recentes)) { LigneNote(note: $0, fiche: $fiche, aReveler: $aReveler) }
             }
+            NavigationLink("Voir toutes mes notes") { NotesView() }
+                .font(.subheadline.weight(.semibold)).boutonSecondaire()
         }
     }
 
@@ -362,6 +330,8 @@ private struct MaintenantView: View {
                 }
                 .buttonStyle(Pression())
                 .padding(.top, 14)
+            } else if magasin.enVacances(Jour.iso(contexte.date)) {
+                CarteVacances(jour: Jour.iso(contexte.date)).padding(.top, 14)
             }
         }
     }

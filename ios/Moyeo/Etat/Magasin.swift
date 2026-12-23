@@ -21,6 +21,10 @@ final class Magasin {
     private(set) var revelees: Set<String> = []
     private(set) var devoirs: [Devoir] = []
     private(set) var cours: [Cours] = []
+    /// Jours dont l'emploi du temps a été lu : vides, ils sont vraiment sans cours.
+    private var joursConnus: Set<String> = []
+    /// Notes de toutes les périodes, une fois demandées.
+    private(set) var toutesNotes: [Note]?
     private(set) var prefs = Prefs()
     private(set) var faits: [String: Bool] = [:]
     var simulees: [Note] = []
@@ -58,6 +62,11 @@ final class Magasin {
         if serveur != nil, !demo, classementServeur == nil, cartes.isEmpty { return nil }
         return classementLocal(eleve: eleve, notes: notes, cartes: cartes, serveur: classementServeur)
     }
+
+    /// Vrai si l'on sait qu'il n'y a pas cours ce jour-là, et non qu'il reste à charger.
+    func enVacances(_ jour: String) -> Bool { connu(jour) && sansCours(cours, jour: jour) }
+    func connu(_ jour: String) -> Bool { demo || joursConnus.contains(jour) || cours.contains { $0.jour == jour } }
+    func prochaineReprise(apres jour: String) -> String? { reprise(cours, apres: jour, connu: { connu($0) }) }
 
     func fait(_ d: Devoir) -> Bool { faits[d.cle] ?? d.fait }
     func verrouillee(_ n: Note) -> Bool { estVerrouillee(n, revelees: revelees) }
@@ -227,6 +236,9 @@ final class Magasin {
         revelees = []
         devoirs = []
         cours = []
+        joursConnus = []
+        toutesNotes = nil
+        chargeLe = [:]
         prefs = Prefs()
         faits = [:]
         simulees = []
@@ -244,7 +256,7 @@ final class Magasin {
 
     private func charger() async throws {
         let (base, source, api) = (Jour.aujourdhui(), source, api)
-        let fin = Jour.ajouter(base, 14)
+        let fin = Jour.ajouter(base, horizonDevoirs)
         async let n = source.lire { try await $0.notes(periode: "") }
         async let d = source.lire { try await $0.devoirs(base, fin) }
         async let e = lireEtat(api)
@@ -258,7 +270,7 @@ final class Magasin {
         periodeChoisie = ""
         periodes = listePeriodes?.periodes ?? []
         devoirs = listeDevoirs
-        finDevoirs = Jour.ajouter(base, 14)
+        finDevoirs = fin
         if let etat {
             prefs = etat.prefs
             faits = etat.devoirs_faits
@@ -273,7 +285,7 @@ final class Magasin {
         liaison = .aJour
         dernierRafraichissement = Date()
         joursCharges = []
-        try? await assurerCours(base)
+        try? await assurerAvenir(base)
         sauver()
     }
 
@@ -295,6 +307,7 @@ final class Magasin {
         devoirs = cache.devoirs
         finDevoirs = cache.finDevoirs
         cours = cache.cours
+        joursConnus = cache.joursConnus ?? []
         prefs = cache.prefs
         faits = cache.faits
         revelees = Stockage.revelees(eleve) ?? Set(notes.filter { $0.note != nil }.map(signature))
@@ -310,7 +323,7 @@ final class Magasin {
         guard !demo, periodeChoisie.isEmpty else { return }
         let cache = Cache(
             eleve: eleve, periode: periode, notes: notes, devoirs: devoirs, finDevoirs: finDevoirs,
-            cours: cours, prefs: prefs, faits: faits)
+            cours: cours, joursConnus: joursConnus, prefs: prefs, faits: faits)
         Stockage.ecrire(cache)
         programmerRappels(cache)
     }
@@ -415,7 +428,7 @@ final class Magasin {
     func rafraichir(manuel: Bool = false) async {
         guard connecte else { return }
         let (base, source, choisie) = (Jour.aujourdhui(), source, periodeChoisie)
-        let fin = Jour.ajouter(base, 14)
+        let fin = Jour.ajouter(base, horizonDevoirs)
         do {
             async let n = source.lire { try await $0.notes(periode: choisie) }
             async let d = source.lire { try await $0.devoirs(base, fin) }
@@ -423,14 +436,15 @@ final class Magasin {
             guard connecte else { return }
             let connues = Set(notes.map(signature))
             let nouvelles = reponse.notes.contains { !connues.contains(signature($0)) }
+            if nouvelles { chargeLe["toutes-notes"] = nil }
             notes = reponse.notes
             periode = reponse.periode
             devoirs = listeDevoirs
-            finDevoirs = Jour.ajouter(base, 14)
+            finDevoirs = fin
             liaison = .aJour
             dernierRafraichissement = Date()
             joursCharges = []
-            try? await assurerCours(base)
+            try? await assurerAvenir(base)
             sauver()
             if nouvelles {
                 toast = "Du nouveau dans tes notes"
@@ -465,8 +479,54 @@ final class Magasin {
             notes = reponse.notes
             periode = reponse.periode
             let courante = periodes.first(where: \.courante)?.nom
+            if nom != courante { considererVues(reponse.notes, sauf: Stockage.lireCache()?.notes ?? []) }
             periodeChoisie = nom == courante ? "" : nom
         }
+    }
+
+    /// Les notes d'anciennes périodes ne sont pas nouvelles : pas de roulette pour elles.
+    private func considererVues(_ anciennes: [Note], sauf courantes: [Note]) {
+        let exclues = Set(courantes.map(signature))
+        let vues = anciennes.filter { $0.note != nil }.map(signature).filter { !exclues.contains($0) }
+        guard !revelees.isSuperset(of: vues) else { return }
+        revelees.formUnion(vues)
+        Stockage.ecrireRevelees(revelees, eleve: eleve)
+    }
+
+    /// Toutes les notes de l'année, période par période.
+    func chargerToutesNotes(force: Bool = false) async {
+        guard !demo else { return toutesNotes = fusionner([notes]) }
+        guard connecte, force || toutesNotes == nil || perime("toutes-notes") else { return }
+        let (source, proprietaire) = (source, eleve)
+        await tenter("Notes indisponibles") {
+            if periodes.isEmpty { periodes = try await source.lire { try await $0.periodes() }.periodes }
+            var (listes, courantes): ([[Note]], [Note]) = ([], [])
+            var echec: Error?
+            // Même les périodes à venir : un professeur peut y ranger une note en avance.
+            for p in periodes {
+                do {
+                    let lues = try await source.lire { try await $0.notes(periode: p.nom) }.notes
+                    listes.append(lues)
+                    if p.courante { courantes = lues }
+                } catch {
+                    if error is CancellationError || (error as? ErreurAPI)?.sessionExpiree == true { throw error }
+                    echec = error
+                }
+            }
+            if listes.isEmpty, let echec { throw echec }
+            // La déconnexion a pu avoir lieu pendant l'appel.
+            guard connecte, eleve == proprietaire else { return }
+            considererVues(listes.flatMap { $0 }, sauf: courantes + (periodeChoisie.isEmpty ? notes : Stockage.lireCache()?.notes ?? []))
+            toutesNotes = fusionner(listes)
+            if echec == nil { chargeLe["toutes-notes"] = Date() } else { toast = "Certaines périodes n'ont pas pu être lues." }
+        }
+    }
+
+    /// Les deux semaines à venir, et trois de plus si des vacances approchent :
+    /// les contrôles de la rentrée doivent se voir.
+    private func assurerAvenir(_ base: String) async throws {
+        try await assurerCours(base)
+        if !demo, pauseProche(cours, base: base) { try await assurerCours(Jour.ajouter(base, 21)) }
     }
 
     /// Charge les cours autour de `jour` s'ils ne le sont pas déjà.
@@ -476,7 +536,9 @@ final class Magasin {
         let fin = Jour.ajouter(jour, 13)
         let liste = try await source.lire { try await $0.cours(debut, fin) }
         cours = cours.filter { $0.jour < debut || $0.jour > fin } + liste
-        joursCharges.formUnion((0...20).map { Jour.ajouter(debut, $0) })
+        let lus = (0...20).map { Jour.ajouter(debut, $0) }
+        joursCharges.formUnion(lus)
+        joursConnus.formUnion(lus)
     }
 
     func chargerPlanning(_ jour: String) async {
