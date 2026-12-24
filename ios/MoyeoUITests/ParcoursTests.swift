@@ -408,9 +408,12 @@ final class ParcoursTests: XCTestCase {
 
         onglet("Plus")
         tuile("Bac")
-        XCTAssertTrue(contient("ta note").waitForExistence(timeout: 5))
+        // 6 coefficients de la démo, plus 5 + 5 + 8 saisis ici.
+        XCTAssertTrue(contient("Estimé sur 24 coefficients").waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Ajouter mes notes de première"].exists)
         capture("75-bac-rempli")
+        // Plus bas dans la liste : la ligne n'existe qu'une fois à l'écran.
+        montrer(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Français, oral' AND label CONTAINS 'ta note' AND label CONTAINS '14,00'")).firstMatch)
 
         amis()
         parcourir(["Échangez vos cartes", "Ou donne ton code", "Comparez vos horaires"], "76-amis")
