@@ -19,6 +19,10 @@ dev = [
   "ruff>=0.6",
 ]
 
+# Le dépôt contient aussi ios/, web/ et deploy/ : seul moyeo est un paquet Python.
+[tool.setuptools.packages.find]
+include = ["moyeo*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
